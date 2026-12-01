@@ -19,8 +19,9 @@ interface CatalogPageProps {
 /**
  * What AttestBook does, at a glance (DESIGN.md §8 Hero band): a credential is
  * checked against a pinned rulebook version, and the result is a report over
- * every evaluation dimension. Icons are Lucide `id-card`, `book-open` and
- * `clipboard-check`.
+ * every evaluation dimension. Each card has its own tint: the credential role,
+ * the default lavender for the rulebook, and the verifier role for the check's
+ * result. Icons are Lucide `id-card`, `book-open` and `clipboard-check`.
  */
 const HERO_FLOW: readonly HeroFlowStep[] = [
   {
@@ -50,6 +51,7 @@ const HERO_FLOW: readonly HeroFlowStep[] = [
   {
     title: 'Validation report',
     detail: '8 evaluation dimensions · JSON',
+    role: 'verifier',
     icon: (
       <>
         <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
