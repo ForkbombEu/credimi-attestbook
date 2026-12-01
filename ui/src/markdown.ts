@@ -267,3 +267,52 @@ export function parseInline(source: string): InlineToken[] {
   flushText()
   return tokens
 }
+
+/** A `##` or `###` heading that opens an addressable section of a guide page. */
+export interface MarkdownSection {
+  /** The fragment id, unique within the document. */
+  readonly id: string
+  readonly level: number
+  /** The heading without inline Markdown, for a contents entry. */
+  readonly title: string
+}
+
+export interface MarkdownOutline {
+  readonly blocks: readonly MarkdownBlock[]
+  /** The section each `##`/`###` heading opens, keyed by its block index. */
+  readonly sections: ReadonlyMap<number, MarkdownSection>
+}
+
+/**
+ * Parses a document and gives its `##` and `###` headings fragment ids, so a
+ * contents bar and the heading anchors address the same sections. An id is
+ * the heading's plain text as lowercase ASCII words joined by hyphens; a
+ * repeated id takes `-2`, `-3`… in document order.
+ */
+export function outlineMarkdown(source: string): MarkdownOutline {
+  const blocks = parseMarkdown(source)
+  const sections = new Map<number, MarkdownSection>()
+  const used = new Set<string>()
+  blocks.forEach((block, index) => {
+    if (block.type !== 'heading' || block.level < 2 || block.level > 3) {
+      return
+    }
+    const title = parseInline(block.text)
+      .map((token) => token.text)
+      .join('')
+    const base =
+      title
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'section'
+    let id = base
+    for (let suffix = 2; used.has(id); suffix += 1) {
+      id = `${base}-${suffix}`
+    }
+    used.add(id)
+    sections.set(index, { id, level: block.level, title })
+  })
+  return { blocks, sections }
+}

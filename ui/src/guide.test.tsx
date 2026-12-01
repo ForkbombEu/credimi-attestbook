@@ -7,7 +7,7 @@ import { EVALUATION_SUPPORT } from './compatibility'
 import { GuideMarkdown } from './GuideMarkdown'
 import { GuideEntryPage, GuideIndexPage } from './GuidePage'
 import { findGuide, GUIDE_DOCUMENTS } from './guide'
-import { parseInline, parseMarkdown, safeLinkHref } from './markdown'
+import { outlineMarkdown, parseInline, parseMarkdown, safeLinkHref } from './markdown'
 import { isClientRoute, parseRoute } from './router'
 import { expectNoA11yViolations } from './test/a11y'
 import { makeValidationResult } from './test/fixtures'
@@ -155,6 +155,26 @@ describe('Markdown parsing', () => {
       { type: 'text', text: '[run](javascript:alert(1))' },
     ])
   })
+
+  test('gives each ## and ### heading a unique, plain fragment id', () => {
+    const { sections } = outlineMarkdown(
+      [
+        '## Step 1: Find a `rulebook`',
+        '### Café [links](/guide)',
+        '#### Deep',
+        '## Step 1: Find a rulebook',
+        '## ¿?',
+        '# Top',
+      ].join('\n\n'),
+    )
+
+    expect([...sections.entries()]).toEqual([
+      [0, { id: 'step-1-find-a-rulebook', level: 2, title: 'Step 1: Find a rulebook' }],
+      [1, { id: 'cafe-links', level: 3, title: 'Café links' }],
+      [3, { id: 'step-1-find-a-rulebook-2', level: 2, title: 'Step 1: Find a rulebook' }],
+      [4, { id: 'section', level: 2, title: '¿?' }],
+    ])
+  })
 })
 
 describe('GuideMarkdown', () => {
@@ -162,22 +182,24 @@ describe('GuideMarkdown', () => {
     const onNavigate = vi.fn()
     const { container } = render(
       <GuideMarkdown
-        markdown={[
-          '## Section',
-          '',
-          'Read the [catalog](/) and the [external reference](https://example.org/api).',
-          '',
-          '- one',
-          '- two',
-          '',
-          '```bash',
-          'curl http://127.0.0.1:3000/health',
-          '```',
-          '',
-          '<script>window.injected = true</script>',
-          '',
-          '[unsafe](javascript:alert(1))',
-        ].join('\n')}
+        outline={outlineMarkdown(
+          [
+            '## Section',
+            '',
+            'Read the [catalog](/) and the [external reference](https://example.org/api).',
+            '',
+            '- one',
+            '- two',
+            '',
+            '```bash',
+            'curl http://127.0.0.1:3000/health',
+            '```',
+            '',
+            '<script>window.injected = true</script>',
+            '',
+            '[unsafe](javascript:alert(1))',
+          ].join('\n'),
+        )}
         onNavigate={onNavigate}
       />,
     )
@@ -207,7 +229,12 @@ describe('GuideMarkdown', () => {
 
   test('lets the browser load a server document such as /docs', async () => {
     const onNavigate = vi.fn()
-    render(<GuideMarkdown markdown="Read the [API reference](/docs)." onNavigate={onNavigate} />)
+    render(
+      <GuideMarkdown
+        outline={outlineMarkdown('Read the [API reference](/docs).')}
+        onNavigate={onNavigate}
+      />,
+    )
 
     const reference = screen.getByRole('link', { name: 'API reference' })
     expect(reference).toHaveAttribute('href', '/docs')
@@ -251,6 +278,46 @@ describe('product guide views', () => {
       'api/v1/rulebooks?limit=10',
     )
     expect(document.title).toBe('Introduction to AttestBook · AttestBook')
+  })
+
+  test('lists every ## section in the contents bar and links each to its heading', () => {
+    const { container } = render(<GuideEntryPage slug="quick-start" onNavigate={vi.fn()} />)
+
+    const article = container.querySelector('.guide-article') as HTMLElement
+    const sections = within(article).getAllByRole('heading', { level: 2 })
+    const pills = within(screen.getByRole('navigation', { name: 'On this page' })).getAllByRole(
+      'link',
+    )
+
+    expect(pills).toHaveLength(sections.length)
+    pills.forEach((pill, index) => {
+      const href = pill.getAttribute('href') ?? ''
+      const heading = sections[index]!
+      expect(href).toBe(`#${heading.id}`)
+      // The heading keeps its own name; its anchor links back to the same section.
+      expect(heading).toHaveAccessibleName(pill.textContent ?? '')
+      expect(within(heading).getByRole('link', { name: 'Link to this section' })).toHaveAttribute(
+        'href',
+        href,
+      )
+    })
+  })
+
+  test('scrolls a copied section link to its heading once the guide renders', () => {
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+    window.history.replaceState({}, '', '/guide/quick-start#limitations-of-this-journey')
+    try {
+      render(<GuideEntryPage slug="quick-start" onNavigate={vi.fn()} />)
+
+      expect(scrollIntoView).toHaveBeenCalledTimes(1)
+      expect(scrollIntoView.mock.contexts[0]).toBe(
+        screen.getByRole('heading', { level: 2, name: 'Limitations of this journey' }),
+      )
+    } finally {
+      // jsdom has no scrollIntoView of its own.
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
   })
 
   test('links to the Concepts and Quick start guides from the index', () => {

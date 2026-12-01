@@ -807,19 +807,25 @@ export function CaptureDetailPage({
         <PageHero
           title={state.status === 'not-found' ? 'Capture not found' : captureId}
           alert={state.status === 'not-found'}
+          {...(state.status === 'not-found'
+            ? {
+                actions: (
+                  <button
+                    type="button"
+                    className="btn btn-lg btn-on-primary"
+                    onClick={notFoundAction}
+                  >
+                    Back to the capture explorer
+                  </button>
+                ),
+              }
+            : {})}
         >
           {state.status === 'not-found' ? (
-            <>
-              <p>
-                No capture matches this address. It may have been removed, or the identifier may be
-                incorrect.
-              </p>
-              <p className="hero-actions">
-                <button type="button" className="btn btn-outline btn-lg" onClick={notFoundAction}>
-                  Back to the capture explorer
-                </button>
-              </p>
-            </>
+            <p>
+              No capture matches this address. It may have been removed, or the identifier may be
+              incorrect.
+            </p>
           ) : detail === null ? null : (
             <p>
               Normalized evidence from <span className="data">{detail.source.sourceId}</span>,

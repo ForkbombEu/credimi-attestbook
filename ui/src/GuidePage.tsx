@@ -1,9 +1,10 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 
 import { GuideNavigation } from './components/GuideNavigation'
 import { PageHero, SiteFooter, SiteHeader, SkipLink } from './components/Layout'
 import { GuideMarkdown } from './GuideMarkdown'
 import { findGuide, GUIDE_DOCUMENTS } from './guide'
+import { outlineMarkdown, type MarkdownSection } from './markdown'
 import { AppLink, DOCS_PATH, GUIDE_PATH, guidePath } from './router'
 
 interface GuidePageProps {
@@ -87,19 +88,56 @@ interface GuideEntryPageProps extends GuidePageProps {
 }
 
 /**
+ * The long-page contents bar (DESIGN.md §12 Long page): one pill per `##`
+ * section, in page order, sticky under the topbar.
+ */
+function GuideContents({ sections }: { readonly sections: readonly MarkdownSection[] }) {
+  return (
+    <nav className="page-toc" aria-label="On this page">
+      <div className="container">
+        <span className="page-toc-label">On this page:</span>
+        {sections.map((section) => (
+          <a key={section.id} href={`#${section.id}`}>
+            {section.title}
+          </a>
+        ))}
+      </div>
+    </nav>
+  )
+}
+
+/**
  * One bundled guide, or an explicit not-found view for a slug that no bundled
- * document answers. The sidebar is the article navigation: it lists every
- * registered page, marks the current one with `aria-current`, and keeps the
- * separate API reference one full page load away. A missing page never falls
- * back to the catalog.
+ * document answers. The guide is a long page: a contents bar under the hero,
+ * then the sidebar and the article. The sidebar is the article navigation: it
+ * lists every registered page, marks the current one with `aria-current`, and
+ * keeps the separate API reference one full page load away. A missing page
+ * never falls back to the catalog.
  */
 export function GuideEntryPage({ slug, onNavigate }: GuideEntryPageProps) {
   const guide = findGuide(slug)
+  const outline = useMemo(() => (guide === null ? null : outlineMarkdown(guide.markdown)), [guide])
+  const contents = useMemo(
+    () =>
+      outline === null
+        ? []
+        : [...outline.sections.values()].filter((section) => section.level === 2),
+    [outline],
+  )
 
   useEffect(() => {
     document.title =
       guide === null ? 'Guide page not found · AttestBook' : `${guide.title} · AttestBook`
   }, [guide])
+
+  // The article renders after the browser's own fragment scroll on load, so a
+  // copied section link is resolved once the guide's headings exist. Section
+  // ids are plain ASCII, so the fragment needs no decoding.
+  useEffect(() => {
+    if (outline !== null && window.location.hash.length > 1) {
+      document.getElementById(window.location.hash.slice(1))?.scrollIntoView()
+    }
+  }, [outline])
 
   return (
     <div className="app-shell">
@@ -113,27 +151,31 @@ export function GuideEntryPage({ slug, onNavigate }: GuideEntryPageProps) {
         <PageHero
           title={guide === null ? 'Guide page not found' : guide.title}
           alert={guide === null}
+          {...(guide === null
+            ? {
+                actions: (
+                  <AppLink
+                    className="btn btn-lg btn-on-primary"
+                    href={GUIDE_PATH}
+                    onNavigate={onNavigate}
+                  >
+                    Back to the product guide
+                  </AppLink>
+                ),
+              }
+            : {})}
         >
           {guide === null ? (
-            <>
-              <p>
-                No bundled product guide matches this address. The guide pages are fixed Markdown
-                files shipped with the application, so a mistyped or removed slug has no page.
-              </p>
-              <p className="hero-actions">
-                <AppLink
-                  className="btn btn-outline btn-lg"
-                  href={GUIDE_PATH}
-                  onNavigate={onNavigate}
-                >
-                  Back to the product guide
-                </AppLink>
-              </p>
-            </>
+            <p>
+              No bundled product guide matches this address. The guide pages are fixed Markdown
+              files shipped with the application, so a mistyped or removed slug has no page.
+            </p>
           ) : (
             <p>{guide.description}</p>
           )}
         </PageHero>
+
+        {contents.length === 0 ? null : <GuideContents sections={contents} />}
 
         <div className="page">
           <div className="guide-layout">
@@ -144,10 +186,10 @@ export function GuideEntryPage({ slug, onNavigate }: GuideEntryPageProps) {
               />
             </aside>
 
-            {guide === null ? null : (
+            {outline === null ? null : (
               <div className="guide-content">
                 <div id="guide-content" tabIndex={-1}>
-                  <GuideMarkdown markdown={guide.markdown} onNavigate={onNavigate} />
+                  <GuideMarkdown outline={outline} onNavigate={onNavigate} />
                 </div>
               </div>
             )}

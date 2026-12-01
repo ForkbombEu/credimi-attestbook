@@ -96,7 +96,7 @@ describe('catalog content from the public API', () => {
     const row = await screen.findByRole('row', { name: /PID Rulebook/ })
     expect(within(row).getByText('Example Issuer')).toBeInTheDocument()
     expect(screen.getByText('Person Identification Data')).toBeInTheDocument()
-    expect(screen.getByText('dc+sd-jwt · mso_mdoc')).toBeInTheDocument()
+    expect(within(row).getByText('dc+sd-jwt · mso_mdoc')).toBeInTheDocument()
     expect(screen.getByText('1.0')).toBeInTheDocument()
     expect(screen.getByText(/Published · 2 versions/)).toBeInTheDocument()
     expect(screen.getAllByText('Published').length).toBeGreaterThan(0)

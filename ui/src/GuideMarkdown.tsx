@@ -1,7 +1,7 @@
-import { useMemo, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 
 import { CODE_OUTPUT_CLASS } from './components/CodeOutput'
-import { parseInline, parseMarkdown, type InlineToken } from './markdown'
+import { parseInline, type InlineToken, type MarkdownOutline } from './markdown'
 import { AppLink, isClientRoute } from './router'
 
 /**
@@ -61,22 +61,40 @@ function inlineNodes(
 }
 
 interface GuideMarkdownProps {
-  readonly markdown: string
+  readonly outline: MarkdownOutline
   readonly onNavigate: (path: string) => void
 }
 
-export function GuideMarkdown({ markdown, onNavigate }: GuideMarkdownProps) {
-  const blocks = useMemo(() => parseMarkdown(markdown), [markdown])
-
+/**
+ * The guide article as long-page prose (DESIGN.md §12 Long page). Each `##`
+ * and `###` heading carries its section's fragment id and ends with a `#`
+ * heading anchor, so a reader can copy a link to the section. The heading is
+ * named by its text alone (`aria-labelledby`), so the anchor's label does not
+ * repeat in a screen reader's heading list. Section ids never contain `_`, so
+ * the `_title` suffix cannot collide with another section.
+ */
+export function GuideMarkdown({ outline, onNavigate }: GuideMarkdownProps) {
   return (
-    <article className="guide-article">
-      {blocks.map((block, index) => {
+    <article className="guide-article prose">
+      {outline.blocks.map((block, index) => {
         const key = `block-${index}`
         if (block.type === 'heading') {
           const HeadingTag = `h${block.level}` as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6'
+          const section = outline.sections.get(index)
+          const content = inlineNodes(parseInline(block.text), onNavigate, key)
+          if (section === undefined) {
+            return <HeadingTag key={key}>{content}</HeadingTag>
+          }
           return (
-            <HeadingTag key={key}>
-              {inlineNodes(parseInline(block.text), onNavigate, key)}
+            <HeadingTag key={key} id={section.id} aria-labelledby={`${section.id}_title`}>
+              <span id={`${section.id}_title`}>{content}</span>
+              <a
+                className="heading-anchor"
+                href={`#${section.id}`}
+                aria-label="Link to this section"
+              >
+                #
+              </a>
             </HeadingTag>
           )
         }

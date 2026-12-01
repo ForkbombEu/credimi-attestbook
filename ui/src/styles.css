@@ -157,10 +157,12 @@ dd {
   border-bottom: 1px solid var(--border);
 }
 
+/* The topbar keeps a fixed height, `--topbar-height`, so everything pinned
+   under it (the guide's contents bar and sidebar) lines up (DESIGN.md §8). */
 .site-header__inner {
   display: flex;
   max-width: var(--max-width);
-  min-height: var(--topbar-height);
+  height: var(--topbar-height);
   margin: 0 auto;
   padding: 0 var(--app-page-gutter);
   align-items: center;
@@ -267,11 +269,11 @@ dd {
   padding: 96px var(--app-page-gutter);
 }
 
-/* The hero band's own type and fold come from the brand stylesheet; these
-   rules only place AttestBook's metadata and actions on it. */
+/* The hero band's type, actions, flow cards and fold come from the brand
+   stylesheet; these rules only place AttestBook's status chip and help line
+   on it. */
 .hero-band .section-intro-title {
   overflow-wrap: anywhere;
-  text-wrap: balance;
 }
 
 /* A status chip sits right beside the hero title, not at the far end. */
@@ -291,26 +293,12 @@ dd {
   outline-color: var(--fg-on-primary);
 }
 
-/* An outlined button keeps its own ink on the band instead of inheriting
-   the band's white link colour. */
-.hero-band .btn-outline {
-  color: var(--fg);
-}
-
 .page-help {
   max-width: 75ch;
 }
 
 .hero-band .section-intro-description p.page-help {
   font-size: var(--fs-sm);
-}
-
-.hero-actions,
-.detail-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
 }
 
 /* --------------------------------------------------------------- guide */
@@ -387,9 +375,10 @@ dd {
   align-items: start;
 }
 
+/* Pinned under the topbar and the contents bar (`.page-toc`, under 64px). */
 .guide-sidebar {
   position: sticky;
-  top: calc(var(--topbar-height) + var(--space-6));
+  top: calc(var(--topbar-height) + var(--space-16) + var(--space-6));
 }
 
 .guide-content {
@@ -469,7 +458,8 @@ dd {
   text-underline-offset: 3px;
 }
 
-/* Repo-owned Markdown read directly on the wash, at a readable measure. */
+/* Repo-owned Markdown read directly on the wash. Running text, lists and
+   their spacing are the brand `.prose`; headings and code are local. */
 .guide-article {
   max-width: 78ch;
 }
@@ -503,22 +493,6 @@ dd {
   margin-top: 0;
 }
 
-.guide-article p {
-  margin: 0 0 var(--space-4);
-  font-size: var(--fs-md);
-  line-height: var(--lh-md);
-}
-
-.guide-article ul,
-.guide-article ol {
-  display: grid;
-  margin: 0 0 var(--space-4);
-  padding-left: var(--space-6);
-  gap: var(--space-2);
-  font-size: var(--fs-md);
-  line-height: var(--lh-md);
-}
-
 .guide-article code {
   padding: 1px 5px;
   border-radius: var(--radius-xs);
@@ -529,11 +503,7 @@ dd {
 }
 
 /* Fenced blocks use the shared code-output surface (`CODE_OUTPUT_CLASS`);
-   only their place in the article and the inline-code reset are local. */
-.guide-article pre {
-  margin: 0 0 var(--space-5);
-}
-
+   only the inline-code reset is local. */
 .guide-article pre code {
   padding: 0;
   border-radius: 0;
@@ -1224,13 +1194,6 @@ dd {
 }
 
 /* ----------------------------------------------------------- detail page */
-
-.detail-heading__meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  font-size: var(--fs-sm);
-}
 
 /* Content sections sit directly on the lavender wash, not in cards
    (DESIGN.md §8, §15): each opens like a `.section-intro` — a primary title
@@ -2234,25 +2197,41 @@ dd {
   }
 }
 
-/* The shared header gains its own wrap point: with the Guides and API docs
-   items a single row no longer fits below about 940 px, and an unwrapped
-   header would push a horizontal scrollbar onto every page. */
+/* With the Guides and API docs items a single row no longer fits below about
+   940 px, so from there the topbar takes the brand's small-screen layout
+   (DESIGN.md §8 Topbar): the brand on one row, the nav on a second row that
+   scrolls sideways, at a fixed 88px published as `--topbar-height`. */
 @media (max-width: 960px) {
+  :root {
+    --topbar-height: 88px;
+  }
+
   .site-header__inner {
-    min-height: 0;
-    padding-top: var(--space-2);
-    padding-bottom: var(--space-2);
-    flex-wrap: wrap;
-    gap: var(--space-2) var(--space-4);
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: var(--space-2);
+  }
+
+  .site-header .topbar-brand {
+    min-width: 0;
+  }
+
+  .site-header .topbar-project-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .site-nav {
-    width: 100%;
     min-width: 0;
-    max-width: 100%;
     margin-left: 0;
-    order: 2;
     overflow-x: auto;
+  }
+
+  .site-nav a {
+    flex-shrink: 0;
+    white-space: nowrap;
   }
 }
 

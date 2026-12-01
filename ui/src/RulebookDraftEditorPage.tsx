@@ -465,17 +465,20 @@ export function RulebookDraftEditorPage({
       <div className="app-shell">
         <SiteHeader section="Rulebook editor" onNavigate={onNavigate} />
         <main className="page-main" id="main-content">
-          <PageHero title="Rulebook not found" alert>
-            <p>No rulebook matches this address.</p>
-            <p className="hero-actions">
+          <PageHero
+            title="Rulebook not found"
+            alert
+            actions={
               <button
                 type="button"
-                className="btn btn-outline btn-lg"
+                className="btn btn-lg btn-on-primary"
                 onClick={() => onNavigate(CATALOG_PATH)}
               >
                 Back to the catalog
               </button>
-            </p>
+            }
+          >
+            <p>No rulebook matches this address.</p>
           </PageHero>
         </main>
         <SiteFooter onNavigate={onNavigate} />

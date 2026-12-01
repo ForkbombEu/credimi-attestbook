@@ -7,14 +7,65 @@ import { Alert } from './components/Alert'
 import { CatalogFilterBar } from './components/CatalogFilters'
 import { CatalogTable } from './components/CatalogTable'
 import { EmptyState, ErrorState, LoadingState } from './components/CatalogStates'
-import { PageHero, SiteFooter, SiteHeader, SkipLink } from './components/Layout'
-import { AppLink, NEW_RULEBOOK_PATH } from './router'
+import { PageHero, SiteFooter, SiteHeader, SkipLink, type HeroFlowStep } from './components/Layout'
+import { AppLink, GUIDE_PATH, NEW_RULEBOOK_PATH, PLAYGROUND_PATH } from './router'
 import { useSession } from './session'
 
 interface CatalogPageProps {
   readonly api: CatalogApi
   readonly onNavigate: (path: string) => void
 }
+
+/**
+ * What AttestBook does, at a glance (DESIGN.md §8 Hero band): a credential is
+ * checked against a pinned rulebook version, and the result is a report over
+ * every evaluation dimension. Icons are Lucide `id-card`, `book-open` and
+ * `clipboard-check`.
+ */
+const HERO_FLOW: readonly HeroFlowStep[] = [
+  {
+    title: 'Credential',
+    detail: 'dc+sd-jwt · mso_mdoc',
+    role: 'credential',
+    icon: (
+      <>
+        <path d="M13 19a4 4 0 0 0-8 0" />
+        <path d="M16 10h2" />
+        <path d="M16 14h2" />
+        <circle cx="9" cy="12" r="3" />
+        <rect x="2" y="5" width="20" height="14" rx="2" />
+      </>
+    ),
+  },
+  {
+    title: 'Pinned rulebook version',
+    detail: 'EC TS11 · JSON Schema 2020-12',
+    icon: (
+      <>
+        <path d="M12 5v16" />
+        <path d="M20 19a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-4a5 5 0 0 0-4 2 5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" />
+      </>
+    ),
+  },
+  {
+    title: 'Validation report',
+    detail: '8 evaluation dimensions · JSON',
+    icon: (
+      <>
+        <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+        <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+        <path d="m9 14 2 2 4-4" />
+      </>
+    ),
+  },
+]
+
+const HERO_FACTS = [
+  { term: 'Baseline', value: 'EC TS11 v1.0.1' },
+  { term: 'Credential formats', value: 'dc+sd-jwt · mso_mdoc' },
+  { term: 'Schema model', value: 'OWF EUDI attestation schema' },
+  { term: 'Interface', value: 'REST · OpenAPI 3.1' },
+] as const
 
 type LoadState =
   | { readonly status: 'loading' }
@@ -77,22 +128,52 @@ export function CatalogPage({ api, onNavigate }: CatalogPageProps) {
       <SiteHeader section="Rulebook catalog" onNavigate={onNavigate} />
 
       <main className="page-main" id="main-content">
-        <PageHero title="Rulebook catalog">
+        <PageHero
+          title="Rulebook catalog"
+          actions={
+            canAuthor ? (
+              <>
+                <AppLink
+                  className="btn btn-lg btn-on-primary"
+                  href={NEW_RULEBOOK_PATH}
+                  onNavigate={onNavigate}
+                >
+                  New rulebook
+                </AppLink>
+                <AppLink
+                  className="btn btn-lg btn-outline-on-primary"
+                  href={PLAYGROUND_PATH}
+                  onNavigate={onNavigate}
+                >
+                  Validate a credential
+                </AppLink>
+              </>
+            ) : (
+              <>
+                <AppLink
+                  className="btn btn-lg btn-on-primary"
+                  href={PLAYGROUND_PATH}
+                  onNavigate={onNavigate}
+                >
+                  Validate a credential
+                </AppLink>
+                <AppLink
+                  className="btn btn-lg btn-outline-on-primary"
+                  href={GUIDE_PATH}
+                  onNavigate={onNavigate}
+                >
+                  Read the guides
+                </AppLink>
+              </>
+            )
+          }
+          flow={HERO_FLOW}
+          facts={HERO_FACTS}
+        >
           <p>
             Browse attestation rulebooks by provider, version, publication status and attestation
             type. Every entry comes from the public AttestBook API.
           </p>
-          {canAuthor ? (
-            <p className="hero-actions">
-              <AppLink
-                className="btn btn-outline btn-lg"
-                href={NEW_RULEBOOK_PATH}
-                onNavigate={onNavigate}
-              >
-                New rulebook
-              </AppLink>
-            </p>
-          ) : null}
         </PageHero>
 
         <div className="page">

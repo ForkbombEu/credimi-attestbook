@@ -198,9 +198,10 @@ function rulebookRows(references: readonly SchemaReference[]): readonly SchemaRe
 }
 
 /**
- * The rulebook's one-line summary under the hero title: its provider,
+ * The rulebook's hero meta line (DESIGN.md §8 Hero band): its provider,
  * specification, last update and version count, plus the source it was
  * imported from. A locally authored rulebook has no source, so none is shown.
+ * `PageHero` supplies the `.hero-meta` paragraph around it.
  */
 export function RulebookSummary({ snapshot }: { readonly snapshot: RulebookDetailSnapshot }) {
   const { rulebook, provider, versions } = snapshot
@@ -248,16 +249,12 @@ export function RulebookSummary({ snapshot }: { readonly snapshot: RulebookDetai
       ),
     })
   }
-  return (
-    <p className="detail-heading__meta">
-      {parts.map((part, index) => (
-        <Fragment key={part.key}>
-          {index === 0 ? null : <span aria-hidden="true"> · </span>}
-          {part.node}
-        </Fragment>
-      ))}
-    </p>
-  )
+  return parts.map((part, index) => (
+    <Fragment key={part.key}>
+      {index === 0 ? null : <span aria-hidden="true"> · </span>}
+      {part.node}
+    </Fragment>
+  ))
 }
 
 /** The imported-from URL when it is a safe http(s) link; anything else is not shown. */

@@ -232,10 +232,13 @@ Implemented by these slices:
     section label and no session controls, which live in the footer;
   - `/guide` is a documentation landing page: guide cards in `GUIDE_DOCUMENTS` order and a
     separate API-reference panel. It needs no session;
-  - `/guide/<slug>` places a persistent article sidebar beside the document. The sidebar lists
-    `Guides overview`, every registered page and the separate API-reference block; the current
-    page carries `aria-current="page"`, so a reader can always return to the index, and the
-    topbar's `Catalog` item returns to the catalog;
+  - `/guide/<slug>` is a long page (`DESIGN.md` §12): a sticky `On this page:` contents bar
+    under the hero holds one pill per `##` section, each `##`/`###` heading carries a stable
+    fragment id and a `#` heading anchor, and the article is brand `.prose`. A section link
+    opened in a new tab scrolls to its heading once the guide renders. Beside the article sits
+    a persistent sidebar. The sidebar lists `Guides overview`, every registered page and the
+    separate API-reference block; the current page carries `aria-current="page"`, so a reader
+    can always return to the index, and the topbar's `Catalog` item returns to the catalog;
   - the landing cards, the sidebar and the page titles all derive from the single
     `GUIDE_DOCUMENTS` registry in `ui/src/guide.ts`; a later guide-only change adds its
     Markdown file and one registry entry, with no navigation component edit;
@@ -247,11 +250,13 @@ Implemented by these slices:
     and sets Scalar's `--scalar-custom-header-height` so Scalar's sticky sidebar and anchor
     offsets start below the header. At 640 px and below the header is static and that offset is
     reset;
-  - wide screens keep the sidebar and API-reference panel sticky under the topbar; at 1000 px
-    and below the layouts become a single column, so the sidebar becomes a keyboard-reachable
-    list above the article at 390 px without horizontal scrolling. The shared header wraps its
-    navigation at 960 px and lets the primary nav scroll horizontally, so the `Guides` and
-    `API docs` links stay reachable at tablet widths.
+  - wide screens keep the sidebar and API-reference panel sticky under the topbar (the guide
+    sidebar also clears the contents bar); at 1000 px and below the layouts become a single
+    column, so the sidebar becomes a keyboard-reachable list above the article at 390 px
+    without horizontal scrolling. At 960 px and below the shared header takes the brand's
+    small-screen topbar: a fixed 88 px with the brand on one row and the primary nav on a
+    second row that scrolls sideways, so the `Guides` and `API docs` links stay reachable and
+    everything pinned under the topbar stays aligned.
 - contextual help links from the working views into the product guide (#139):
   - the draft editor adds one unobtrusive line under its lede linking the
     `/guide/rulebook-authoring` page, and the **Attestation types** section links
@@ -688,8 +693,8 @@ Markdown is imported by the UI source, changing a guide requires a UI rebuild
 ### Brand assets and design checks
 
 The UI adopts the Credimi Extras Template visual system, synchronised with the
-template's 26/11/2026 layout and typography update (commit `fd5d283`, `DESIGN.md`
-§17–§18). Its canonical assets are installed byte-for-byte under
+template's 01/12/2026 hero and long-page update (commit `62a7ecf`, `DESIGN.md`
+§17–§19). Its canonical assets are installed byte-for-byte under
 `ui/public/brand/` and served unchanged at `/brand/`:
 
 - `/brand/style.css` — the Credimi brand stylesheet, loaded by `ui/index.html`
@@ -715,9 +720,17 @@ keeps `ui/src/styles.css` to AttestBook's own layouts:
   (on `/docs` too); no wordmark appears in either header. The indigo footer sets the 32px
   negative `credimi_logo_negative.svg` mark beside its disclaimer;
 - every view opens with the indigo `.hero-band` (`PageHero` in
-  `ui/src/components/Layout.tsx`) carrying the only `h1` and the
-  description; content follows in 96px page sections (64px on mobile) on the
-  lavender wash, and a not-found address is the hero itself, announced as an alert;
+  `ui/src/components/Layout.tsx`) carrying the only `h1`, the 20px description,
+  then the page's actions in an `.action-row` (`.btn-on-primary` for the main
+  action, `.btn-outline-on-primary` for a second) and an optional `.hero-meta`
+  line; content follows in 96px page sections (64px on mobile) on the
+  lavender wash, and a not-found address is the hero itself, announced as an alert,
+  with its way back as the hero action;
+- the catalog at `/` is the landing page and uses the whole hero: its actions
+  (`New rulebook` and `Validate a credential` for a signed-in administrator,
+  `Validate a credential` and `Read the guides` otherwise), three flow cards
+  (credential → pinned rulebook version → validation report) and a fact strip
+  (TS11 v1.0.1 baseline, credential formats, OWF schema model, REST/OpenAPI 3.1);
 - buttons are the brand `.btn` sizes (`btn-lg` for a page's or form's main
   action, `btn-md` in panels, `btn-sm` in rows and toolbars);
 - failures, warnings, hints and confirmations are brand `.alert`s (`Alert`
@@ -736,9 +749,10 @@ keeps `ui/src/styles.css` to AttestBook's own layouts:
   `--brand-secondary-strong` header band with vertically centred uppercase
   primary labels, 13px cells with 12px padding, the row-naming first cell in
   sans bold, hairline rows and `--bg-muted` on hover;
-- the rulebook page puts its publication status beside the title and its
+- the rulebook page puts its publication status beside the title, its
   provider, specification, last update, version count and, only for an imported
-  rulebook, the source URL on one line in the hero; there is no separate metadata
+  rulebook, the source URL in the hero's meta line, and `Edit draft` or
+  `Create new version` as the hero action; there is no separate metadata
   or provenance section, and each schema reference is listed once, under its
   attestation type, with references bound to no attestation type in a
   rulebook-level group;

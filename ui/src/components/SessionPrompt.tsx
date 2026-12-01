@@ -46,13 +46,15 @@ export function SignInRequiredNotice({
   }
 
   return (
-    <PageHero title={title}>
-      <p>{message}</p>
-      <p className="hero-actions">
-        <AppLink className="btn btn-outline btn-lg" href={href} onNavigate={onNavigate}>
+    <PageHero
+      title={title}
+      actions={
+        <AppLink className="btn btn-lg btn-on-primary" href={href} onNavigate={onNavigate}>
           Sign in
         </AppLink>
-      </p>
+      }
+    >
+      <p>{message}</p>
     </PageHero>
   )
 }

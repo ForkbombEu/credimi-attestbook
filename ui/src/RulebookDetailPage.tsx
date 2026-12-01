@@ -94,15 +94,18 @@ export function RulebookDetailPage({ api, rulebookId, onNavigate }: RulebookDeta
 
         <main className="page-main" id="main-content">
           <div id="rulebook-detail" tabIndex={-1}>
-            <PageHero title="Rulebook not found" alert>
+            <PageHero
+              title="Rulebook not found"
+              alert
+              actions={
+                <button type="button" className="btn btn-lg btn-on-primary" onClick={backToCatalog}>
+                  Back to the catalog
+                </button>
+              }
+            >
               <p>
                 No rulebook matches this address. It may have been removed, or the identifier may be
                 incorrect.
-              </p>
-              <p className="hero-actions">
-                <button type="button" className="btn btn-outline btn-lg" onClick={backToCatalog}>
-                  Back to the catalog
-                </button>
               </p>
             </PageHero>
           </div>
@@ -124,26 +127,28 @@ export function RulebookDetailPage({ api, rulebookId, onNavigate }: RulebookDeta
           <PageHero
             title={heading}
             badge={<StatusBadge status={state.snapshot.rulebook.publicationStatus} />}
+            {...(canEditDraft &&
+            (state.snapshot.rulebook.publicationStatus === 'draft' ||
+              state.snapshot.rulebook.publicationStatus === 'published')
+              ? {
+                  actions: (
+                    <AppLink
+                      className="btn btn-lg btn-on-primary"
+                      href={rulebookEditorPath(state.snapshot.rulebook.id)}
+                      onNavigate={onNavigate}
+                    >
+                      {state.snapshot.rulebook.publicationStatus === 'draft'
+                        ? 'Edit draft'
+                        : 'Create new version'}
+                    </AppLink>
+                  ),
+                }
+              : {})}
+            meta={<RulebookSummary snapshot={state.snapshot} />}
           >
             {state.snapshot.rulebook.description === '' ? null : (
               <p>{state.snapshot.rulebook.description}</p>
             )}
-            <RulebookSummary snapshot={state.snapshot} />
-            {canEditDraft &&
-            (state.snapshot.rulebook.publicationStatus === 'draft' ||
-              state.snapshot.rulebook.publicationStatus === 'published') ? (
-              <div className="detail-actions">
-                <AppLink
-                  className="btn btn-outline btn-lg"
-                  href={rulebookEditorPath(state.snapshot.rulebook.id)}
-                  onNavigate={onNavigate}
-                >
-                  {state.snapshot.rulebook.publicationStatus === 'draft'
-                    ? 'Edit draft'
-                    : 'Create new version'}
-                </AppLink>
-              </div>
-            ) : null}
           </PageHero>
         ) : (
           <PageHero title={heading} />

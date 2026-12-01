@@ -236,40 +236,119 @@ export function SiteHeader({ section, onNavigate }: SiteHeaderProps) {
   )
 }
 
+/** One flow card of a landing page's hero: its input, its check or its output. */
+export interface HeroFlowStep {
+  readonly title: string
+  /** Formats, protocols or standards, joined by ` · `. */
+  readonly detail: string
+  /** The 24px Lucide glyph's children, drawn on the 24×24 grid. */
+  readonly icon: ReactNode
+  /** Tints the icon tile and the detail in a role's colours; lavender and indigo without. */
+  readonly role?: 'wallet' | 'issuer' | 'verifier' | 'credential'
+}
+
+/** One labelled fact of the hero's fact strip. */
+export interface HeroFact {
+  readonly term: string
+  readonly value: ReactNode
+}
+
 /**
  * The page title band every view opens with (DESIGN.md §8): the indigo hero
- * band carrying the page's only `h1` and its description. Navigation lives in
- * the topbar only. A view whose whole content is a state (a not-found address)
- * passes `alert` so the band itself is announced.
+ * band carrying the page's only `h1` and its description, then the page's
+ * actions (`.btn-on-primary` first, `.btn-outline-on-primary` second) and an
+ * optional meta line. A landing page adds the flow cards on the right and the
+ * fact strip under both. Navigation lives in the topbar only. A view whose
+ * whole content is a state (a not-found address) passes `alert` so the intro
+ * itself is announced.
  */
 export function PageHero({
   title,
   badge,
   alert = false,
+  actions,
+  meta,
+  flow,
+  facts,
   children,
 }: {
   readonly title: ReactNode
   /** A status chip set right beside the title. */
   readonly badge?: ReactNode
   readonly alert?: boolean
+  /** One or two `lg` buttons, the main action first. */
+  readonly actions?: ReactNode
+  /** The 13px line under the actions: owner, versions, last update. */
+  readonly meta?: ReactNode
+  readonly flow?: readonly HeroFlowStep[]
+  readonly facts?: readonly HeroFact[]
   readonly children?: ReactNode
 }) {
   // A `header` cannot take the alert role, so an announced intro is a `div`.
   const Intro = alert ? 'div' : 'header'
+  const intro = (
+    <>
+      <Intro className="section-intro" {...(alert ? { role: 'alert' } : {})}>
+        <div className="section-intro-heading">
+          <h1 className="section-intro-title" id="page-title">
+            {title}
+          </h1>
+          {badge}
+        </div>
+        {children === undefined || children === null ? null : (
+          <div className="section-intro-description">{children}</div>
+        )}
+      </Intro>
+      {actions === undefined ? null : <div className="action-row">{actions}</div>}
+      {meta === undefined ? null : <p className="hero-meta">{meta}</p>}
+    </>
+  )
   return (
     <section className="hero-band" aria-labelledby="page-title">
       <div className="hero-inner">
-        <Intro className="section-intro" {...(alert ? { role: 'alert' } : {})}>
-          <div className="section-intro-heading">
-            <h1 className="section-intro-title" id="page-title">
-              {title}
-            </h1>
-            {badge}
+        {flow === undefined ? (
+          intro
+        ) : (
+          <div className="hero-grid">
+            <div>{intro}</div>
+            <ol className="hero-flow" aria-label="How it works">
+              {flow.map((step) => (
+                <li
+                  key={step.title}
+                  {...(step.role === undefined ? {} : { className: `hero-flow-${step.role}` })}
+                >
+                  <span className="hero-flow-icon" aria-hidden="true">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      focusable="false"
+                    >
+                      {step.icon}
+                    </svg>
+                  </span>
+                  <div>
+                    <p className="hero-flow-title">{step.title}</p>
+                    <p className="hero-flow-detail">{step.detail}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
           </div>
-          {children === undefined ? null : (
-            <div className="section-intro-description">{children}</div>
-          )}
-        </Intro>
+        )}
+        {facts === undefined ? null : (
+          <dl className="hero-facts">
+            {facts.map((fact) => (
+              <div key={fact.term}>
+                <dt>{fact.term}</dt>
+                <dd>{fact.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
       </div>
     </section>
   )
