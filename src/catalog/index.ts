@@ -1,0 +1,33 @@
+// TS11 catalogue response signing and public verification keys (#169).
+//
+// Production callers use `parseCatalogSigningJwks`, `createCatalogSigning`,
+// `signCatalogList`, `signCatalogEntry` and `catalogResponseHeaders`. The
+// signed payload embeds the supplied TS11 `SchemaMeta` members unchanged; this
+// module never re-serializes them (see `src/catalog/signing.ts`).
+
+export {
+  CATALOG_JWKS_PATH,
+  CATALOG_SIGNING_ALGORITHM,
+  CATALOG_SIGNING_JWKS_ENV,
+  CATALOG_SIGNING_UNAVAILABLE_CODE,
+  CatalogResponseError,
+  catalogResponseHeaders,
+  createCatalogSigning,
+  parseCatalogSigningJwks,
+  signCatalogEntry,
+  signCatalogList,
+} from './signing'
+
+export type {
+  AvailableCatalogSigning,
+  CatalogJwk,
+  CatalogJwks,
+  CatalogListPage,
+  CatalogSignedResponse,
+  CatalogSigning,
+  CatalogSigningConfig,
+  CatalogSigningKeyConfig,
+  CatalogSigningOutcome,
+  CreateCatalogSigningOptions,
+  UnavailableCatalogSigning,
+} from './signing'

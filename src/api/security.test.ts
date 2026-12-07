@@ -10,6 +10,13 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import type { Hono } from 'hono'
 
 import { createApp, type ErrorEnvelope } from '../app'
+import { createCatalogSigning, parseCatalogSigningJwks } from '../catalog'
+import {
+  createCatalogTestKey,
+  jwksJson,
+  privateEntry,
+  TEST_CATALOG_ORIGIN,
+} from '../catalog/test/fixtures'
 import { provisionProvider } from '../registry/bootstrap'
 import type { Registry } from '../registry/registry'
 import { hashBearerToken } from '../registry/tokens'
@@ -296,10 +303,21 @@ describe('public read behavior is preserved', () => {
         '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object"}',
       ),
     })
+    const catalogKey = await createCatalogTestKey()
+    const catalogConfig = parseCatalogSigningJwks(
+      jwksJson([privateEntry(catalogKey)]),
+      TEST_CATALOG_ORIGIN,
+    )
+    if (catalogConfig === null) {
+      throw new Error('expected a catalogue signing configuration')
+    }
     const app = createApp({
       registry,
       validation,
       publicBaseUrl: 'https://schemas.example',
+      // The public catalogue key route is readable without a token, but it
+      // still needs a configured signer so it can publish a real key set.
+      catalogSigning: await createCatalogSigning(catalogConfig),
     })
 
     for (const route of API_ROUTES.filter(

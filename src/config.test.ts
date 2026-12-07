@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
+import { createCatalogTestKey, jwksJson, privateEntry } from './catalog/test/fixtures'
 import {
   DEFAULT_DATABASE_PATH,
   DEFAULT_HOSTNAME,
@@ -21,6 +22,7 @@ const DEFAULTS = {
   port: DEFAULT_PORT,
   databasePath: DEFAULT_DATABASE_PATH,
   publicBaseUrl: null,
+  catalogSigning: null,
   schemaSandboxTimeoutMs: DEFAULT_SCHEMA_SANDBOX_TIMEOUT_MS,
   schemaSandboxMaxRssMb: DEFAULT_SCHEMA_SANDBOX_MAX_RSS_MB,
   schemaSandboxConcurrency: DEFAULT_SCHEMA_SANDBOX_CONCURRENCY,
@@ -55,6 +57,7 @@ describe('loadConfig', () => {
       port: 8080,
       databasePath: '/tmp/attestbook.sqlite',
       publicBaseUrl: 'https://attestbook.example',
+      catalogSigning: null,
       schemaSandboxTimeoutMs: 1500,
       schemaSandboxMaxRssMb: 128,
       schemaSandboxConcurrency: 1,
@@ -151,6 +154,28 @@ describe('loadConfig', () => {
     expect(
       loadConfig({ SUBSCRIPTION_WEBHOOK_SIGNING_KEY: '  ' }).subscriptionWebhookSigningKey,
     ).toBeNull()
+  })
+
+  test('reads catalogue signing keys and derives the issuer from the public origin', async () => {
+    const key = await createCatalogTestKey()
+    const config = loadConfig({
+      PUBLIC_BASE_URL: 'https://catalog.example',
+      CATALOG_SIGNING_JWKS: jwksJson([privateEntry(key)]),
+    })
+
+    expect(config.catalogSigning?.issuer).toBe('https://catalog.example')
+    expect(config.catalogSigning?.publicJwksUrl).toBe(
+      'https://catalog.example/api/v1/.well-known/jwks.json',
+    )
+    expect(config.catalogSigning?.signingKeyId).toBe(key.kid)
+    expect(config.catalogSigning?.keys).toHaveLength(1)
+  })
+
+  test('fails fast when catalogue signing is enabled without a public origin', async () => {
+    const key = await createCatalogTestKey()
+    expect(() => loadConfig({ CATALOG_SIGNING_JWKS: jwksJson([privateEntry(key)]) })).toThrow(
+      'invalid CATALOG_SIGNING_JWKS: PUBLIC_BASE_URL must be configured',
+    )
   })
 
   test.each([

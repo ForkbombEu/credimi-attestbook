@@ -277,6 +277,41 @@ was not altered. The delivery contract is defined in [`docs/api.md`](api.md) §3
   subscriber's deduplication key across attempts. Subscriber failures never change the
   publication response, and the event stays on the public feed for reconciliation.
 
+### 2.5 TS11 catalogue response signing and key publication
+
+The TS11 catalogue list/detail responses are signed over an outer `{ iss, iat, data }`
+envelope, which the pinned OWF package does not implement. Issue #169 adds that outer signing
+with the maintained `jose` library while keeping the supported bare OWF-profile
+`SchemaMeta` JWS in its existing boundary ([`docs/standards-adapter.md`](standards-adapter.md)
+§6). The contract is in [`docs/api.md`](api.md) §3.16.
+
+- **Private key only from deployment configuration.** `CATALOG_SIGNING_JWKS` is an RFC 7517
+  JWK Set supplied through the environment. It contains exactly one EC P-256 private key,
+  which signs, plus optional public-only keys retained during a rotation overlap. The server
+  never generates a key, never writes one to disk, never includes private material in a
+  response or a log, and never echoes a key value in a configuration error. A missing
+  variable disables signing and leaves the rest of the application usable; malformed JSON, an
+  unsupported curve or algorithm, a second private key, a duplicate `kid` or a private/public
+  mismatch fails startup.
+- **ES256 and a stable `kid`.** The protected header is exactly `alg: ES256`, `typ: JWT` and
+  the configured `kid`. A signed response advertises the canonical JWKS URL in `x-jku-url`.
+  AttestBook publishes every configured public key with that stable `kid`, `alg: ES256` and
+  `use: sig`; the JWK is rebuilt from the exported public components, so a private member
+  (`d`, `p`, `q`, `dp`, `dq`, `qi`) cannot leak even if a future JWK shape carries it.
+- **Origin is configuration, not a request.** `iss` and the `x-jku-url` value are fixed when
+  the signer is created from the trusted `PUBLIC_BASE_URL`. No signing function accepts
+  request headers, and `Host`, `Forwarded`, `X-Forwarded-Host` or `X-Forwarded-Proto` cannot
+  influence them. Enabling signing without `PUBLIC_BASE_URL` is an explicit startup failure.
+- **Rotation overlap.** Generate the next ES256 key with a new stable `kid`, add its public
+  key to the set, deploy, switch the private key and keep the previous public key published
+  until clients have refreshed the JWKS (the endpoint caps caching at five minutes). Remove
+  the retired public key afterwards. Never reuse a `kid` for different key material.
+- **Typed unavailability.** A deployment without a configured signer answers
+  `503 catalog_signing_unavailable` on the verification-key endpoint, and catalogue routes
+  consume the same typed unavailable result; unsigned `SchemaMeta` data is never returned as
+  a TS11 success. The public JWKS contains no provider identity, token, request header or
+  personal data.
+
 ## 3. Authorization and provider ownership
 
 Every mutation loads the stored resource and requires
@@ -456,6 +491,12 @@ and verification routes answer `401` without the provider bearer challenge.
   echoed in an error. The deployment key itself is supplied only through the environment, never
   committed, and is never part of an API response. Delivery signatures are sent only in the
   `X-AttestBook-Signature` request header to the subscriber's callback.
+- TS11 catalogue signing keys follow the same rule (§2.5): `CATALOG_SIGNING_JWKS` is supplied
+  only through the environment, never committed and never logged. The public JWKS is rebuilt
+  from exported public components, so it contains only `kty`, `crv`, `x`, `y`, `kid`, `alg`
+  and `use`; private members and key operations never reach a response. The signing key is
+  imported and pair-checked at startup; it is not written to the database, a file or an
+  error message.
 - Request headers, bodies and URLs are not logged by the HTTP pipeline. The only request-scoped
   server log is the unhandled-error record in `src/app.ts`, which contains the method, path and
   error class name — never headers, payloads, exception messages or stacks.

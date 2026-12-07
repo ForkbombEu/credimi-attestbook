@@ -183,11 +183,13 @@ OpenAPI 3.1 schema, and the contract tests compare the documented operations wit
 Hono actually registered. The `openapi` CI job runs that check on every pull request.
 The same generated document is served publicly and without authentication at
 `GET /openapi.json`, so clients and documentation tools can discover the implemented product
-API without checking out the repository; it is unversioned and describes only the `/api/v1`
-product API, not the TS11 catalogue API.
+API without checking out the repository; it is unversioned and describes the `/api/v1`
+product API, including the TS11 catalogue verification-key endpoint, but not the catalogue
+list/detail data routes that remain a later slice.
 `GET /docs` serves a public, login-free Scalar reference built from that same-origin document,
 with Scalar and its assets bundled into the application build rather than loaded from a CDN.
-The reference documents the product API only; the TS11 catalogue API is not part of it.
+The reference documents the product API; the TS11 catalogue list/detail reads are not part of
+it yet.
 `GET /guide` serves a public, login-free product guide, and `/guide/<slug>` renders one of the
 repository-owned Markdown pages under [`docs/guides/`](docs/guides/). The Markdown is bundled
 into the UI build (not read from the API, a filesystem path or a remote host), supports
@@ -442,6 +444,7 @@ also exercises the schema sandbox's private temporary directory.
 | `ADMIN_PROVIDER_ID`                 | unset               | Identifier of an existing provider the administrator is bound to                                                                                                                              |
 | `SUBSCRIPTIONS_ALLOW_LOOPBACK_HTTP` | unset               | Test-only: allow a literal loopback `http` webhook callback for local UAT; never enable in production                                                                                         |
 | `SUBSCRIPTION_WEBHOOK_SIGNING_KEY`  | unset               | Unpadded base64url deployment key (at least 32 bytes) used to derive per-subscription webhook secrets and sign publication notifications; unset disables delivery, malformed fails at startup |
+| `CATALOG_SIGNING_JWKS`              | unset               | RFC 7517 JWK Set with exactly one EC P-256 private signing key and optional public rotation keys; unset disables TS11 catalogue signing and key publication, malformed fails at startup       |
 
 `SUBSCRIPTION_WEBHOOK_SIGNING_KEY` is an unpadded base64url deployment key of at least 32 bytes.
 It derives every subscription's webhook verification secret and signs publication
@@ -449,6 +452,46 @@ notifications; registration returns the derived secret once. Keep it stable acro
 deployments. Without it the server runs but performs no publication delivery and issues no
 webhook secret; after setting or rotating it, subscriptions registered under an earlier key (or
 none) are skipped and must re-register. A malformed value fails startup.
+
+### TS11 catalogue response signing
+
+The TS11 catalogue reads are signed over an outer `{ iss, iat, data }` JWT, which the pinned
+OWF package does not implement. AttestBook signs that envelope with `jose` at the version
+pinned in `package.json` (ES256 over P-256) and publishes the verification keys at
+`GET /api/v1/.well-known/jwks.json`; signed responses advertise that canonical URL in
+`x-jku-url`. `iss` and the JWKS URL come from `PUBLIC_BASE_URL` only, never from request
+headers.
+
+Configuration is a JWK Set in `CATALOG_SIGNING_JWKS`: exactly one private key (the signing
+key) and any number of public-only keys kept for rotation overlap. Every key needs a unique,
+stable `kid`. A missing variable leaves the application fully usable but answers
+`503 catalog_signing_unavailable` on the catalogue key route and catalogue reads; an invalid
+enabled value fails startup and no key is ever generated at runtime. The private `d` member
+must never be committed, logged or pasted into an issue; the public JWKS contains only
+`kty`, `crv`, `x`, `y`, `kid`, `alg` and `use`.
+
+Generate an ES256 pair with the same `jose` dependency and load the resulting JSON directly
+into your secret manager (the command prints the private set to stdout; do not save it in the
+shell history of a shared host):
+
+```bash
+bun -e '
+import { exportJWK } from "jose"
+const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])
+const kid = "catalog-2026-01"
+const publicJwk = { ...(await exportJWK(pair.publicKey)), kid, alg: "ES256", use: "sig" }
+const privateJwk = { ...(await exportJWK(pair.privateKey)), kid, alg: "ES256", use: "sig" }
+console.error(JSON.stringify({ keys: [publicJwk] }))
+console.log(JSON.stringify({ keys: [privateJwk] }))
+'
+```
+
+To rotate, generate a new key with a new `kid`, add its public key to the set while keeping
+the old private key as signing key, deploy, then switch the private key and keep the old public
+key published until clients have refreshed the JWKS (five-minute cache). Remove the retired
+key afterwards; never reuse a `kid` for different key material. The full policy is in
+[`docs/security.md`](docs/security.md) §2.5 and the response format in
+[`docs/api.md`](docs/api.md) §3.16.
 
 ### Publication webhook delivery
 

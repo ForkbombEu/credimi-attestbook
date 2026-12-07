@@ -1,5 +1,6 @@
 import { dirname, join, resolve } from 'node:path'
 
+import { parseCatalogSigningJwks, type CatalogSigningConfig } from './catalog/signing'
 import { parsePublicBaseUrl } from './public-urls'
 import { SANDBOX_TEMP_DIRECTORY_NAME, defaultSandboxTempBase } from './sandbox-temp'
 import { parseWebhookSigningKey } from './subscriptions/delivery'
@@ -15,6 +16,13 @@ export interface AppConfig {
    * request headers. See `src/public-urls.ts`.
    */
   readonly publicBaseUrl: string | null
+  /**
+   * Validated TS11 catalogue signing configuration (#169), or `null` when
+   * `CATALOG_SIGNING_JWKS` is unset. Signing and verification-key publication
+   * are unavailable in that case; a malformed enabled configuration fails here,
+   * before the server starts. See `src/catalog/signing.ts`.
+   */
+  readonly catalogSigning: CatalogSigningConfig | null
   /** Hard wall-clock limit for the schema-evaluation sandbox child. */
   readonly schemaSandboxTimeoutMs: number
   /** RSS limit for the schema-evaluation sandbox child. */
@@ -134,11 +142,14 @@ export function loadConfig(env: Record<string, string | undefined> = Bun.env): A
     throw new Error('invalid DATABASE_PATH: expected a filesystem path or ":memory:"')
   }
 
+  const publicBaseUrl = parsePublicBaseUrl(env.PUBLIC_BASE_URL)
+
   return {
     hostname: hostname === '' ? DEFAULT_HOSTNAME : hostname,
     port,
     databasePath,
-    publicBaseUrl: parsePublicBaseUrl(env.PUBLIC_BASE_URL),
+    publicBaseUrl,
+    catalogSigning: parseCatalogSigningJwks(env.CATALOG_SIGNING_JWKS, publicBaseUrl),
     schemaSandboxTimeoutMs: positiveInteger(
       env,
       'SCHEMA_SANDBOX_TIMEOUT_MS',
