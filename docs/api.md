@@ -305,11 +305,13 @@ so saving an imported draft unchanged does not reset its importer provenance; ne
 entries start with `{}`.
 
 `trustedAuthorities` is optional and accepts zero or more declarations. The `etsi_tl`
-framework requires an absolute URI and an explicit `isLOTE` boolean; `aki` requires a
-base64url X.509 Authority Key Identifier; `openid_federation` requires an absolute Entity
-Identifier; `isLOTE` is forbidden on the latter two. The server bounds the array and each
-value, rejects a repeated framework/value declaration, and answers `400 invalid_request` with
-the failing entry's path. An omitted array on an attestation matched by name keeps the stored
+framework requires an absolute `http(s)` Trusted List URI (stored verbatim) and an explicit
+`isLOTE` boolean; `aki` requires a base64url X.509 Authority Key Identifier;
+`openid_federation` requires an absolute `https` Entity Identifier with a host and no query
+or fragment, stored verbatim because the identifier is compared with Entity Statements;
+`isLOTE` is forbidden on the latter two. The server bounds the array and each value, rejects
+a repeated framework/value declaration, and answers `400 invalid_request` with the failing
+entry's path. An omitted array on an attestation matched by name keeps the stored
 set, so a client that predates this member cannot erase authorities; an explicit `[]` clears
 it. The values are declarations only: no URL is fetched and issuer trust is never evaluated
 or inferred. The write is **idempotent** (the same document produces the same working copy),

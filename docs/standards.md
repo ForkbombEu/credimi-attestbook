@@ -734,7 +734,7 @@ The machine-readable attestation scheme model (§4.3.1):
 
 Sub-class **`Schema`** (§4.3.2): `formatIdentifier` [1..1] (enumeration above) + `uri` [1..1] (persistent, may carry `#integrity`).
 
-Sub-class **`TrustAuthority`** (§4.3.3): `frameworkType` [1..1] (`aki` | `etsi_tl` | `openid_federation`), `value` [1..1] (base64url AKI, Trusted List URI, or Entity Identifier), `isLOTE` [0..1] (TRUE only for `etsi_tl` pointing at an ETSI TS 119 602 List of Trusted Entities). Note: the normative JSON Schema key is `isLOTE`; the TS11 prose spells it `isLoTE`.
+Sub-class **`TrustAuthority`** (§4.3.3): `frameworkType` [1..1] (`aki` | `etsi_tl` | `openid_federation`), `value` [1..1] (base64url AKI, Trusted List URI, or Entity Identifier), `isLOTE` [0..1] (allowed only for `etsi_tl`: `true` for an ETSI TS 119 602 List of Trusted Entities, `false` for an ETSI TS 119 612 Trusted List; forbidden on the other framework types). Note: the normative JSON Schema key is `isLOTE`; the TS11 prose spells it `isLoTE`.
 
 ### 3.3 Format-specific schemas (§4.3.4)
 

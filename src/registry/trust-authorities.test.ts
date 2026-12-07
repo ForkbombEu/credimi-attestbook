@@ -152,6 +152,48 @@ describe('trust authorities in the draft working copy', () => {
     ])
   })
 
+  test('stores authority URIs exactly as authored and freezes the exact values', () => {
+    const { registry } = setup()
+    const { actor } = provisionProvider(fixture!.database, {
+      name: 'Verbatim Provider',
+      publicationAuthority: 'verbatim-provider',
+    })
+    const federation = {
+      frameworkType: 'openid_federation' as const,
+      value: 'https://federation.example.org',
+    }
+    const trustedList = {
+      frameworkType: 'etsi_tl' as const,
+      value: 'HTTPS://Lists.Example.org/tl.xml',
+      isLOTE: false,
+    }
+    const rulebook = registry.createRulebook(
+      actor,
+      content([attestation('PID', [federation, trustedList])]),
+    )
+
+    expect(registry.getDraftContent(rulebook.id).attestations[0]?.trustedAuthorities).toEqual([
+      federation,
+      trustedList,
+    ])
+
+    registry.createRulebookVersion(actor, rulebook.id, { version: '1.0' })
+    const frozen = registry.getRulebookVersionContent(rulebook.id, '1.0')
+    if (frozen === null) {
+      throw new Error('the frozen version must be readable')
+    }
+    expect(parseRulebookVersionDocument(frozen.bytes).attestations[0]?.trustedAuthorities).toEqual([
+      federation,
+      trustedList,
+    ])
+    expect(new TextDecoder().decode(frozen.bytes)).toContain(
+      '"value":"https://federation.example.org"',
+    )
+    expect(new TextDecoder().decode(frozen.bytes)).not.toContain(
+      '"value":"https://federation.example.org/"',
+    )
+  })
+
   test('rejects invalid entries with the path of the invalid entry', () => {
     const { registry } = setup()
     const { actor } = provisionProvider(fixture!.database, {
@@ -200,6 +242,67 @@ describe('trust authorities in the draft working copy', () => {
       {
         name: 'non-absolute Trusted List URI',
         authorities: [{ frameworkType: 'etsi_tl', value: 'not-a-url', isLOTE: false }],
+        path: 'trustedAuthorities[0].value',
+      },
+      {
+        name: 'Trusted List URI with a space',
+        authorities: [
+          { frameworkType: 'etsi_tl', value: 'https://lists.example.org/a b', isLOTE: false },
+        ],
+        path: 'trustedAuthorities[0].value',
+      },
+      {
+        name: 'Trusted List URI with non-ASCII characters',
+        authorities: [
+          { frameworkType: 'etsi_tl', value: 'https://lists.exämple.org/tl', isLOTE: false },
+        ],
+        path: 'trustedAuthorities[0].value',
+      },
+      {
+        name: 'Trusted List URI with a non-http scheme',
+        authorities: [
+          { frameworkType: 'etsi_tl', value: 'ftp://lists.example.org/tl', isLOTE: false },
+        ],
+        path: 'trustedAuthorities[0].value',
+      },
+      {
+        name: 'Federation Entity Identifier over http',
+        authorities: [
+          {
+            frameworkType: 'openid_federation',
+            value: 'http://federation.example.org/entity',
+          },
+        ],
+        path: 'trustedAuthorities[0].value',
+      },
+      {
+        name: 'Federation Entity Identifier with a query',
+        authorities: [
+          {
+            frameworkType: 'openid_federation',
+            value: 'https://federation.example.org/entity?x=1',
+          },
+        ],
+        path: 'trustedAuthorities[0].value',
+      },
+      {
+        name: 'Federation Entity Identifier with a fragment',
+        authorities: [
+          {
+            frameworkType: 'openid_federation',
+            value: 'https://federation.example.org/entity#f',
+          },
+        ],
+        path: 'trustedAuthorities[0].value',
+      },
+      {
+        name: 'Federation Entity Identifier with embedded credentials',
+        authorities: [
+          {
+            frameworkType: 'openid_federation',
+            value: 'https://user:pw@federation.example.org/entity',
+          },
+        ],
         path: 'trustedAuthorities[0].value',
       },
       {

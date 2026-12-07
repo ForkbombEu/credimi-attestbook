@@ -24,7 +24,6 @@ import {
   MAX_URL_LENGTH,
   assertArray,
   assertObject,
-  requireAbsoluteHttpUrl,
   requireText,
 } from './validation'
 
@@ -35,6 +34,51 @@ export const MAX_TRUST_AUTHORITIES_PER_ATTESTATION = 32
 export const MAX_TRUST_AUTHORITY_VALUE_LENGTH = MAX_URL_LENGTH
 
 const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+={0,2}$/
+
+/** RFC 3986 characters accepted in an authority URI, including percent escapes. */
+const URI_CHARACTERS = /^[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+$/
+
+interface VerbatimUriOptions {
+  readonly httpsOnly: boolean
+  readonly allowQueryAndFragment: boolean
+}
+
+/**
+ * Validates an absolute authority URI without rewriting it. A Trusted List URI
+ * and an OpenID Federation Entity Identifier are compared as exact references,
+ * so the caller's string is returned unchanged after syntax validation.
+ */
+function requireVerbatimUri(value: unknown, field: string, options: VerbatimUriOptions): string {
+  const raw = requireText(value, field, MAX_TRUST_AUTHORITY_VALUE_LENGTH)
+  if (!URI_CHARACTERS.test(raw)) {
+    throw invalidInput(`${field} must be an RFC 3986 URI without spaces or non-ASCII characters`)
+  }
+  let parsed: URL
+  try {
+    parsed = new URL(raw)
+  } catch {
+    throw invalidInput(`${field} must be an absolute URI`)
+  }
+  const scheme = options.httpsOnly ? 'https' : 'http or https'
+  if (
+    (options.httpsOnly
+      ? parsed.protocol !== 'https:'
+      : parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
+    !(options.httpsOnly ? /^https:\/\//i.test(raw) : /^https?:\/\//i.test(raw))
+  ) {
+    throw invalidInput(`${field} must use ${scheme}`)
+  }
+  if (parsed.hostname === '') {
+    throw invalidInput(`${field} must contain a host`)
+  }
+  if (parsed.username !== '' || parsed.password !== '') {
+    throw invalidInput(`${field} must not embed credentials`)
+  }
+  if (!options.allowQueryAndFragment && (parsed.search !== '' || parsed.hash !== '')) {
+    throw invalidInput(`${field} must not contain a query or fragment component`)
+  }
+  return raw
+}
 
 /**
  * Accepts unpadded base64url and the padded RFC 4648 §5 form. Padding is only
@@ -90,15 +134,23 @@ export function requireTrustAuthorities(value: unknown, field: string): readonly
     }
     const typedFramework = frameworkType as TrustAuthorityFrameworkType
 
-    let normalizedValue: string
+    let authoredValue: string
     if (typedFramework === 'aki') {
       const raw = requireText(record.value, `${path}.value`, MAX_TRUST_AUTHORITY_VALUE_LENGTH)
       if (!isBase64Url(raw)) {
         throw invalidInput(`${path}.value must be a base64url X.509 Authority Key Identifier`)
       }
-      normalizedValue = raw
+      authoredValue = raw
+    } else if (typedFramework === 'etsi_tl') {
+      authoredValue = requireVerbatimUri(record.value, `${path}.value`, {
+        httpsOnly: false,
+        allowQueryAndFragment: true,
+      })
     } else {
-      normalizedValue = requireAbsoluteHttpUrl(record.value, `${path}.value`)
+      authoredValue = requireVerbatimUri(record.value, `${path}.value`, {
+        httpsOnly: true,
+        allowQueryAndFragment: false,
+      })
     }
 
     let authority: TrustAuthority
@@ -110,14 +162,14 @@ export function requireTrustAuthorities(value: unknown, field: string): readonly
       }
       authority = {
         frameworkType: 'etsi_tl',
-        value: normalizedValue,
+        value: authoredValue,
         isLOTE: record.isLOTE,
       }
     } else {
       if (record.isLOTE !== undefined) {
         throw invalidInput(`${path}.isLOTE is only allowed for frameworkType "etsi_tl"`)
       }
-      authority = { frameworkType: typedFramework, value: normalizedValue }
+      authority = { frameworkType: typedFramework, value: authoredValue }
     }
     const key = duplicateKey(authority)
     const firstIndex = seen.get(key)

@@ -207,6 +207,51 @@ describe('draft trust-authority API', () => {
     expect(body.data.attestations).toEqual(saved.data.attestations)
   })
 
+  test('stores an Entity Identifier verbatim and rejects invalid Entity Identifier syntax', async () => {
+    const { app, token, rulebookId } = setup()
+    const exact = 'https://federation.example.org'
+    const save = await request(
+      app,
+      'PUT',
+      `/api/v1/rulebooks/${rulebookId}/draft`,
+      draft([attestation('PID', [{ frameworkType: 'openid_federation', value: exact }])]),
+      token,
+    )
+    expect(save.status).toBe(200)
+    const saved = await json<DataBody<DraftRulebookResource>>(save)
+    expect(saved.data.attestations[0]?.trustedAuthorities).toEqual([
+      { frameworkType: 'openid_federation', value: exact },
+    ])
+
+    const freeze = await request(
+      app,
+      'POST',
+      `/api/v1/rulebooks/${rulebookId}/versions`,
+      { version: '1.0' },
+      token,
+    )
+    expect(freeze.status).toBe(201)
+    const content = await app.request(`/api/v1/rulebooks/${rulebookId}/versions/1.0/content`)
+    const text = await content.text()
+    expect(text).toContain(`"value":"${exact}"`)
+    expect(text).not.toContain(`"value":"${exact}/"`)
+
+    const invalid = await request(
+      app,
+      'PUT',
+      `/api/v1/rulebooks/${rulebookId}/draft`,
+      draft([
+        attestation('PID', [
+          { frameworkType: 'openid_federation', value: 'http://federation.example.org' },
+        ]),
+      ]),
+      token,
+    )
+    expect(invalid.status).toBe(400)
+    const error = await json<{ error: { message: string } }>(invalid)
+    expect(error.error.message).toContain('attestations[0].trustedAuthorities[0].value')
+  })
+
   test('reports a structural authority error on the validation endpoint and refuses the save', async () => {
     const { app, token, rulebookId } = setup()
     const invalid = draft([

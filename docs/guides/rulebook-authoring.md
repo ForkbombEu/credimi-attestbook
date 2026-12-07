@@ -120,15 +120,17 @@ different: it is an ownership refusal, not an expired session.
 }
 ```
 
-   `etsi_tl` requires an absolute Trusted List URI and an explicit `isLOTE` (`true` for an
-   ETSI TS 119 602 LoTE, `false` for an ETSI TS 119 612 Trusted List). `aki` requires a
-   base64url X.509 Authority Key Identifier, and `openid_federation` an absolute Entity
-   Identifier; `isLOTE` is forbidden on both. The server bounds the array, validates each
-   entry and rejects exact duplicates with the failing entry's path. Authorities are
-   declarations only: saving or displaying one never fetches the URL and never approves an
-   issuer. The dedicated editor controls are the separate UI slice (#164); the current JSON
-   editor preserves declarations it does not render, and an attestation whose saved input
-   omits the member keeps its stored authorities.
+   `etsi_tl` requires an absolute `http(s)` Trusted List URI (stored verbatim) and an
+   explicit `isLOTE` (`true` for an ETSI TS 119 602 LoTE, `false` for an ETSI TS 119 612
+   Trusted List). `aki` requires a base64url X.509 Authority Key Identifier, and
+   `openid_federation` an absolute `https` Entity Identifier with a host and no query or
+   fragment, stored verbatim; `isLOTE` is forbidden on both. The server bounds the array,
+   validates each entry and rejects a repeated framework/value declaration with the failing
+   entry's path. Authorities are declarations only: saving or displaying one never fetches
+   the URL and never approves an issuer. The dedicated editor controls are the separate UI
+   slice (#164); the current JSON editor preserves declarations it does not render, and an
+   attestation whose saved input omits the member keeps its stored authorities. Write an
+   explicit empty array to clear them.
 
 4. For each supported format in the card, choose `Add schema` and either paste
    or upload a JSON Schema 2020-12 document under

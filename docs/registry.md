@@ -720,12 +720,14 @@ The authoring contract accepts zero or more entries per attestation type:
 
 | `frameworkType` | `value` | `isLOTE` |
 | --- | --- | --- |
-| `etsi_tl` | Absolute `http(s)` Trusted List URI | Required boolean: `true` for ETSI TS 119 602 LoTE, `false` for ETSI TS 119 612 TL |
+| `etsi_tl` | Absolute `http(s)` Trusted List URI, stored verbatim | Required boolean: `true` for ETSI TS 119 602 LoTE, `false` for ETSI TS 119 612 TL |
 | `aki` | Base64url X.509 Authority Key Identifier | Forbidden |
-| `openid_federation` | Absolute `http(s)` Entity Identifier | Forbidden |
+| `openid_federation` | Absolute `https` Entity Identifier with a host and no query or fragment, stored verbatim | Forbidden |
 
 Validation is server-side and bounded (32 entries per attestation type, 2,048 characters per
-value). Every failure names the entry, for example
+value). Trusted List URIs and Entity Identifiers are validated but stored exactly as authored:
+adding a trailing slash, lowering the host or percent-encoding a character would change the
+reference. Every failure names the entry, for example
 `attestations[0].trustedAuthorities[1].value must be a base64url X.509 Authority Key
 Identifier`. A repeated framework/value declaration is refused. An omitted array is an empty
 collection for a create or a newly matched attestation; on `replaceDraftContent` an
