@@ -2169,6 +2169,22 @@ dd {
   height: 32px;
 }
 
+/* The source-repository link and the session controls share the footer's
+   right-hand side; they wrap rather than truncate on a narrow viewport. */
+.site-footer__aside {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-6);
+}
+
+.site-footer__repository a {
+  color: var(--fg-on-primary);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
 /* The first footer sub-bar: the ForkBomb attribution (DESIGN.md §8). The
    company name is its only link. */
 .site-footer__attribution {

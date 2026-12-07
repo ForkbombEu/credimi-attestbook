@@ -69,6 +69,14 @@ sidebar; no renderer, route, API or layout code changes, and both pages link onl
 application already serves (`/`, `/rulebooks/<rulebookId>`, `/playground`, `/docs`,
 `/guide/<slug>`).
 
+The repository-link slice of
+[issue #166](https://github.com/ForkbombEu/credimi-attestbook/issues/166) adds a visible
+`GitHub repository` link to the shared site footer on every product page and the equivalent
+link to the standalone `/docs` documentation navigation. Both open
+`https://github.com/ForkbombEu/credimi-attestbook` in a new tab and stay visible and keyboard
+reachable at desktop and phone widths. The Scalar reference, the footer's two sub-bars and
+every other view are unchanged.
+
 **Authoritative spec:** [`docs/specification.md`](specification.md) §14
 (UI-001/UI-002/UI-005/UI-006), §15 (authentication and authorization), §11 (FR-019) and §2.2
 (independent standalone UI).
@@ -756,8 +764,9 @@ keeps `ui/src/styles.css` to AttestBook's own layouts:
   or provenance section, and each schema reference is listed once, under its
   attestation type, with references bound to no attestation type in a
   rulebook-level group;
-- the footer closes with two sub-bars: “Proudly developed by ForkBomb BV”, then
-  the Credimi Extras strip.
+- the footer carries the `GitHub repository` external link beside the
+  session controls, then closes with two sub-bars: “Proudly developed by
+  ForkBomb BV”, then the Credimi Extras strip.
 
 Impeccable provides the design vocabulary and the anti-slop detector. Version
 4.8.2 (engine 0.1.21, Apache-2.0, from
@@ -945,6 +954,20 @@ surrounding layout, spacing and responsive behaviour are unchanged.
 | Draft editor: authoring help, 390 px | [`editor-narrow-before.png`](ui/contextual-help/editor-narrow-before.png) | [`editor-narrow-after.png`](ui/contextual-help/editor-narrow-after.png) |
 | Playground: validation help, 390 px | [`playground-narrow-before.png`](ui/contextual-help/playground-narrow-before.png) | [`playground-narrow-after.png`](ui/contextual-help/playground-narrow-after.png) |
 
+The repository-link slice (issue #166) has before/after captures of the shared footer and the
+`/docs` documentation header at 1440×1000 and 390×844, in the same light theme, taken from the
+seeded end-to-end server in an anonymous browser. The baseline is `ff77aa4` (`main` before this
+slice), which renders the same footer and documentation header without the `GitHub repository`
+link; the after images are from this PR's head. Both revisions use the same seeded data and
+viewport, and only the repository link differs.
+
+| View | Before (`ff77aa4`) | After (this slice) |
+| --- | --- | --- |
+| Catalog footer | [`catalog-footer-before.png`](ui/repository-link/catalog-footer-before.png) | [`catalog-footer-after.png`](ui/repository-link/catalog-footer-after.png) |
+| API reference header (`/docs`) | [`docs-header-before.png`](ui/repository-link/docs-header-before.png) | [`docs-header-after.png`](ui/repository-link/docs-header-after.png) |
+| Catalog footer, 390 px | [`catalog-footer-mobile-before.png`](ui/repository-link/catalog-footer-mobile-before.png) | [`catalog-footer-mobile-after.png`](ui/repository-link/catalog-footer-mobile-after.png) |
+| API reference header, 390 px | [`docs-header-mobile-before.png`](ui/repository-link/docs-header-mobile-before.png) | [`docs-header-mobile-after.png`](ui/repository-link/docs-header-mobile-after.png) |
+
 ## 5. Tests and evidence
 
 Component and unit tests (`ui/src/*.test.ts[x]`, Vitest + jsdom):
@@ -998,7 +1021,9 @@ Component and unit tests (`ui/src/*.test.ts[x]`, Vitest + jsdom):
   `ui/src/capture.test.ts`);
 - the shared chrome: the Credimi Extras top and footer strips (text, the single
   `https://credimi.io` link with `target="_blank"` and `rel="noopener"`, wordmark
-  alt text, DOM order), the header logo lockup, the anonymous `Log in` link and the
+  alt text, DOM order), the header logo lockup, the source-repository footer link
+  (exact accessible name and destination, `target="_blank"`, `rel="noopener
+  noreferrer"`, keyboard focus), the anonymous `Log in` link and the
   authenticated identity/`Log out` controls, and axe-core checks
   (`ui/src/components/Layout.test.tsx`);
 - the administrator session client (`ui/src/auth.test.ts`): `auth/me` session parsing
@@ -1053,7 +1078,8 @@ Component and unit tests (`ui/src/*.test.ts[x]`, Vitest + jsdom):
 
 Browser tests (`ui/e2e/catalog.spec.ts`, `ui/e2e/detail.spec.ts`, `ui/e2e/editor.spec.ts`,
 `ui/e2e/lifecycle.spec.ts`, `ui/e2e/playground.spec.ts`, `ui/e2e/auth.spec.ts`,
-`ui/e2e/guide.spec.ts`, Playwright + Chromium):
+`ui/e2e/guide.spec.ts`, `ui/e2e/docs.spec.ts`, `ui/e2e/repository-link.spec.ts`,
+Playwright + Chromium):
 
 - seven seeded rulebooks from the real registry/API, including the published validation-smoke
   rulebook used by the playground, with provider, version, status,
@@ -1102,6 +1128,10 @@ Browser tests (`ui/e2e/catalog.spec.ts`, `ui/e2e/detail.spec.ts`, `ui/e2e/editor
   restoration after a reload, logout back to anonymous with the seven-rulebook catalogue still
   usable, intended-destination navigation, refusal of an off-site `next`, the pending working
   state and the safe `401` message;
+- the source-repository link from the shared footer on the catalog, rulebook, playground and
+  guide pages, and from the `/docs` navigation: the visible text, exact accessible name and
+  destination, the new-tab contract, and keyboard focus at 1440×1000 and 390×844
+  (`ui/e2e/repository-link.spec.ts`);
 - full axe-core scans and 390 px viewport checks for the catalog, detail, playground, editor
   and login views.
 

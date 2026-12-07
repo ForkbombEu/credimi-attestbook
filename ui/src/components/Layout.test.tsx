@@ -72,8 +72,15 @@ describe('Credimi Extras chrome', () => {
     const footer = screen.getByRole('contentinfo')
     expect(footer).toHaveTextContent('AttestBook does not test or claim trust')
 
-    const [login, forkbomb, credimi, ...rest] = within(footer).getAllByRole('link')
+    const [repository, login, forkbomb, credimi, ...rest] = within(footer).getAllByRole('link')
     expect(rest).toHaveLength(0)
+
+    // The source repository (issue #166): visible text, exact destination and
+    // the shared external-link behaviour.
+    expect(repository).toHaveAccessibleName('GitHub repository')
+    expect(repository).toHaveAttribute('href', 'https://github.com/ForkbombEu/credimi-attestbook')
+    expect(repository).toHaveAttribute('target', '_blank')
+    expect(repository!.getAttribute('rel')).toContain('noopener')
 
     expect(login).toHaveTextContent('Log in')
 
@@ -91,6 +98,15 @@ describe('Credimi Extras chrome', () => {
       'src',
       '/brand/logos/credimi_logo-transp_white.svg',
     )
+  })
+
+  test('keeps the repository link keyboard reachable in the footer', async () => {
+    const user = userEvent.setup()
+    render(<SiteFooter onNavigate={noop} />)
+
+    await user.tab()
+
+    expect(screen.getByRole('link', { name: 'GitHub repository' })).toHaveFocus()
   })
 
   test('has no detectable accessibility violations', async () => {
