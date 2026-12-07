@@ -13,6 +13,7 @@ import { useSession } from '../session'
 
 const CREDIMI_URL = 'https://credimi.io'
 const FORKBOMB_URL = 'https://forkbomb.solutions/'
+const REPOSITORY_URL = 'https://github.com/ForkbombEu/credimi-attestbook'
 
 export function SkipLink({
   href,
@@ -355,9 +356,9 @@ export function PageHero({
 }
 
 /**
- * The indigo footer: the product disclaimer beside the administrator session
- * controls, then the two translucent sub-bars of DESIGN.md §8 — the ForkBomb
- * attribution, then the Credimi Extras strip.
+ * The indigo footer: the product disclaimer beside the source-repository link
+ * and the administrator session controls, then the two translucent sub-bars of
+ * DESIGN.md §8 — the ForkBomb attribution, then the Credimi Extras strip.
  */
 export function SiteFooter({
   onNavigate,
@@ -383,7 +384,14 @@ export function SiteFooter({
             AttestBook does not test or claim trust, interoperability or standards conformance.
           </p>
         </div>
-        <SessionControls onNavigate={onNavigate} showLoginLink={showLoginLink} />
+        <div className="site-footer__aside">
+          <nav className="site-footer__repository" aria-label="Project links">
+            <a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer">
+              GitHub repository
+            </a>
+          </nav>
+          <SessionControls onNavigate={onNavigate} showLoginLink={showLoginLink} />
+        </div>
       </div>
       <div className="footer-sub-bar site-footer__attribution">
         <p>
