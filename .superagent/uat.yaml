@@ -17,6 +17,12 @@
 # An artifact whose command keeps the URL on a continuation line or in a shell
 # variable cannot be associated with the running application by the evidence
 # checker.
+#
+# Observed-result wording: the evidence checker treats the numeric part of
+# "TS 119 602" / "TS 119 612" as an HTTP status when no matching response was
+# captured. Summarise the declarations as "LoTE (isLOTE true)" and "Trusted
+# List (isLOTE false)" without the specification number; the scenario's
+# expected isLOTE values are unchanged.
 version: 1
 default_environment: local
 environments:
