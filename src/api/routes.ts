@@ -21,6 +21,11 @@ import {
   type AdminAuth,
 } from '../auth'
 import {
+  CATALOG_JWKS_PATH,
+  CATALOG_SIGNING_UNAVAILABLE_CODE,
+  type CatalogSigning,
+} from '../catalog'
+import {
   createMockCaptureExplorer,
   DEFAULT_CAPTURE_PAGE_LIMIT,
   MAX_CAPTURE_PAGE_LIMIT,
@@ -158,6 +163,7 @@ export type ApiOperationId =
   | 'getSchemaDocument'
   | 'getSchemaDocumentContent'
   | 'registerSchemaDocument'
+  | 'getCatalogJwks'
   | 'createRulebook'
   | 'createRulebookVersion'
   | 'refreshRulebookVersion'
@@ -222,6 +228,7 @@ export interface ApiRouteSpec {
     | 'rulebooks'
     | 'versions'
     | 'schemas'
+    | 'catalog'
     | 'imports'
     | 'issuers'
     | 'credentials'
@@ -878,6 +885,32 @@ export const API_ROUTES: readonly ApiRouteSpec[] = [
     ],
   },
   {
+    operationId: 'getCatalogJwks',
+    method: 'get',
+    path: CATALOG_JWKS_PATH,
+    summary: 'Get the TS11 catalogue verification keys',
+    description:
+      'Public, unauthenticated JSON Web Key Set used to verify the outer JWT of the TS11 catalogue responses (#169). Every key is an EC P-256 verification key with a stable `kid` and `alg: ES256`; private key material is never included. The set is published from the deployment configuration and may contain the previous public key during a rotation overlap. The canonical URL is built from the configured public origin, never from request `Host`, `Forwarded` or `X-Forwarded-*` headers. Answers `503 catalog_signing_unavailable` when `CATALOG_SIGNING_JWKS` is not configured instead of advertising an empty or generated identity.',
+    tag: 'catalog',
+    security: false,
+    responses: [
+      {
+        status: 200,
+        description:
+          'The public verification keys. The `kid` of the signing key matches the outer JWT header.',
+        schema: 'CatalogJwksResponse',
+        headers: [
+          {
+            name: 'Cache-Control',
+            description:
+              '`public, max-age=300`: clients may cache the key set for a short rotation window.',
+          },
+        ],
+      },
+      ...errors(500, 503),
+    ],
+  },
+  {
     operationId: 'createRulebook',
     method: 'post',
     path: '/api/v1/rulebooks',
@@ -1520,6 +1553,13 @@ export interface ApiDependencies {
   readonly webhookOutbox?: WebhookOutboxDispatcher
   /** Environment-configured administrator browser login; absent means unavailable. */
   readonly adminAuth?: AdminAuth
+  /**
+   * TS11 catalogue response signer and public verification keys (#169).
+   * Absent or unavailable means the catalogue routes cannot produce a TS11
+   * success and answer `503 catalog_signing_unavailable`; unsigned data is
+   * never returned as a signed response.
+   */
+  readonly catalogSigning?: CatalogSigning | null
   /**
    * Trusted public origin used to build permanent hosted-schema URLs (#98).
    * Absent or `null` means this server cannot issue those URLs and the metadata
@@ -2584,6 +2624,23 @@ function registerSchemaDocumentHandler(dependencies: ApiDependencies): ApiHandle
   }
 }
 
+function getCatalogJwksHandler(signing: CatalogSigning | null | undefined): ApiHandler {
+  return (context) => {
+    if (signing === undefined || signing === null || !signing.available) {
+      // No signer means no verification identity can be advertised. Refuse
+      // explicitly rather than serving an empty set or a generated key.
+      throw apiError(
+        503,
+        CATALOG_SIGNING_UNAVAILABLE_CODE,
+        'TS11 catalogue response signing is not configured on this server.',
+      )
+    }
+    return context.json(signing.publicJwks(), 200, {
+      'Cache-Control': 'public, max-age=300',
+    })
+  }
+}
+
 function createRulebookHandler(dependencies: ApiDependencies): ApiHandler {
   return async (context) => {
     const registry = requireRegistry(dependencies)
@@ -3168,6 +3225,7 @@ export function createApiHandlers(
     getSchemaDocument: getSchemaDocumentHandler(dependencies),
     getSchemaDocumentContent: getSchemaDocumentContentHandler(dependencies),
     registerSchemaDocument: registerSchemaDocumentHandler(dependencies),
+    getCatalogJwks: getCatalogJwksHandler(dependencies.catalogSigning),
     createRulebook: createRulebookHandler(dependencies),
     createRulebookVersion: createRulebookVersionHandler(dependencies),
     refreshRulebookVersion: refreshRulebookVersionHandler(dependencies),

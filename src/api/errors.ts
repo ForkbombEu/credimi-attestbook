@@ -40,6 +40,7 @@ export const API_ERROR_CODES = [
   'capture_unavailable',
   'subscription_unavailable',
   'delivery_status_unavailable',
+  'catalog_signing_unavailable',
   'verification_failed',
   'callback_unreachable',
   'rate_limited',
