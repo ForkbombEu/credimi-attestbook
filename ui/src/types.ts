@@ -279,11 +279,21 @@ export interface DraftSchemaReference {
   readonly hostedSchema?: HostedSchema | null
 }
 
+/** One trust-authority declaration of an attestation type (#163). */
+export interface DraftTrustAuthority {
+  readonly frameworkType: 'etsi_tl' | 'aki' | 'openid_federation'
+  readonly value: string
+  /** Required for `etsi_tl`; forbidden on the two other framework types. */
+  readonly isLOTE?: boolean
+}
+
 export interface DraftAttestation {
   readonly name: string
   readonly attestationLoS: string
   readonly bindingType: string
   readonly supportedFormats: readonly string[]
+  /** Trust-authority declarations preserved verbatim by the JSON editor. */
+  readonly trustedAuthorities?: readonly DraftTrustAuthority[]
   readonly schemaReferences: readonly DraftSchemaReference[]
 }
 
@@ -318,6 +328,7 @@ export interface DraftAttestationInput {
   readonly attestationLoS: string
   readonly bindingType: string
   readonly supportedFormats?: readonly string[]
+  readonly trustedAuthorities?: readonly DraftTrustAuthority[]
   readonly schemaReferences?: readonly DraftSchemaReferenceInput[]
 }
 

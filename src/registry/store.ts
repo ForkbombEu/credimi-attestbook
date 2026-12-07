@@ -27,6 +27,7 @@ import type {
   Rulebook,
   RulebookVersion,
   SchemaReference,
+  TrustAuthority,
 } from './types'
 
 interface ProviderRow {
@@ -67,6 +68,7 @@ interface AttestationRow {
   readonly attestation_los: string
   readonly binding_type: string
   readonly supported_formats_json: string
+  readonly trusted_authorities_json: string
   readonly metadata_json: string
   readonly created_at: string
 }
@@ -184,6 +186,40 @@ function parseStringArray(json: string): readonly string[] {
   return parsed as readonly string[]
 }
 
+/**
+ * Reads the persisted ordered authority collection. The column's JSON check
+ * already guarantees an array; this guard also rejects an entry that could not
+ * have been written by the service, so a corrupted store is a server fault.
+ */
+function parseTrustAuthorities(json: string): readonly TrustAuthority[] {
+  const parsed: unknown = JSON.parse(json)
+  if (!Array.isArray(parsed)) {
+    throw new Error('stored trust authorities are not an array')
+  }
+  return parsed.map((entry) => {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+      throw new Error('stored trust authority is not an object')
+    }
+    const record = entry as Record<string, unknown>
+    const frameworkType = record.frameworkType
+    const value = record.value
+    const isLOTE = record.isLOTE
+    if (frameworkType === 'etsi_tl') {
+      if (typeof value !== 'string' || typeof isLOTE !== 'boolean') {
+        throw new Error('stored trust authority is malformed')
+      }
+      return { frameworkType: 'etsi_tl', value, isLOTE }
+    }
+    if (frameworkType === 'aki' || frameworkType === 'openid_federation') {
+      if (typeof value !== 'string' || isLOTE !== undefined) {
+        throw new Error('stored trust authority is malformed')
+      }
+      return { frameworkType, value }
+    }
+    throw new Error('stored trust authority is malformed')
+  })
+}
+
 function toProvider(row: ProviderRow): Provider {
   return {
     id: row.id,
@@ -231,6 +267,7 @@ function toAttestation(row: AttestationRow): AttestationType {
     attestationLoS: row.attestation_los,
     bindingType: row.binding_type,
     supportedFormats: parseStringArray(row.supported_formats_json),
+    trustedAuthorities: parseTrustAuthorities(row.trusted_authorities_json),
     metadata: parseJsonObject(row.metadata_json),
     createdAt: row.created_at,
   }
@@ -484,8 +521,8 @@ export class RegistryStore {
       .query(
         `INSERT INTO attestations (
           id, rulebook_id, name, attestation_los, binding_type,
-          supported_formats_json, metadata_json, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          supported_formats_json, trusted_authorities_json, metadata_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         attestation.id,
@@ -494,6 +531,7 @@ export class RegistryStore {
         attestation.attestationLoS,
         attestation.bindingType,
         JSON.stringify(attestation.supportedFormats),
+        JSON.stringify(attestation.trustedAuthorities),
         JSON.stringify(attestation.metadata),
         attestation.createdAt,
       )
@@ -529,7 +567,7 @@ export class RegistryStore {
       .query(
         `UPDATE attestations SET
           name = ?, attestation_los = ?, binding_type = ?,
-          supported_formats_json = ?, metadata_json = ?
+          supported_formats_json = ?, trusted_authorities_json = ?, metadata_json = ?
         WHERE id = ?`,
       )
       .run(
@@ -537,6 +575,7 @@ export class RegistryStore {
         attestation.attestationLoS,
         attestation.bindingType,
         JSON.stringify(attestation.supportedFormats),
+        JSON.stringify(attestation.trustedAuthorities),
         JSON.stringify(attestation.metadata),
         attestation.id,
       )

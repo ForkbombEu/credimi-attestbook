@@ -12,7 +12,7 @@
 // standards document and makes no TS11/OWF conformance claim; import (#30) and
 // the API/UI slices (#34, #37) decide what bytes are published and exported.
 
-import type { AttestationType, Rulebook, SchemaReference } from './types'
+import type { AttestationType, Rulebook, SchemaReference, TrustAuthority } from './types'
 
 /** Format marker carried inside the snapshot so a stored artifact is self-describing. */
 export const RULEBOOK_VERSION_FORMAT = 'attestbook.rulebook-version@1'
@@ -33,6 +33,13 @@ export interface RulebookVersionAttestation {
   readonly attestationLoS: string
   readonly bindingType: string
   readonly supportedFormats: readonly string[]
+  /**
+   * Frozen trust-authority declarations (#163). The member is omitted when the
+   * attestation has none, so a snapshot without authorities keeps the exact
+   * pre-feature bytes and digest. A legacy snapshot read through
+   * `parseRulebookVersionDocument` is normalized to an empty collection.
+   */
+  readonly trustedAuthorities?: readonly TrustAuthority[]
   readonly schemaReferences: readonly RulebookVersionSchemaReference[]
 }
 
@@ -67,6 +74,13 @@ function toSnapshotReference(reference: SchemaReference): RulebookVersionSchemaR
     uri: reference.uri,
     integrity: reference.integrity,
   }
+}
+
+function toSnapshotTrustAuthority(authority: TrustAuthority): TrustAuthority {
+  // Property order is fixed so serialization is deterministic.
+  return authority.frameworkType === 'etsi_tl'
+    ? { frameworkType: 'etsi_tl', value: authority.value, isLOTE: authority.isLOTE }
+    : { frameworkType: authority.frameworkType, value: authority.value }
 }
 
 /**
@@ -108,6 +122,13 @@ export function buildRulebookVersionDocument(
       attestationLoS: attestation.attestationLoS,
       bindingType: attestation.bindingType,
       supportedFormats: [...attestation.supportedFormats],
+      // Omitted when empty: a snapshot with no authorities is byte-identical
+      // to the pre-#163 shape, so legacy digests and exports stay unchanged.
+      ...(attestation.trustedAuthorities.length === 0
+        ? {}
+        : {
+            trustedAuthorities: attestation.trustedAuthorities.map(toSnapshotTrustAuthority),
+          }),
       schemaReferences: (referencesByAttestation.get(attestation.id) ?? []).map(
         toSnapshotReference,
       ),
@@ -126,10 +147,30 @@ export function serializeRulebookVersion(document: RulebookVersionDocument): Uin
  * The registry only stores bytes it produced (and protects their digest), so a
  * parse failure is a server fault rather than caller-visible input.
  */
+function isAttestationArray(value: unknown): value is readonly RulebookVersionAttestation[] {
+  return Array.isArray(value)
+}
+
 export function parseRulebookVersionDocument(bytes: Uint8Array): RulebookVersionDocument {
   const parsed = JSON.parse(new TextDecoder().decode(bytes)) as unknown
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     throw new Error('a stored rulebook version snapshot is not a JSON object')
   }
-  return parsed as RulebookVersionDocument
+  const document = parsed as RulebookVersionDocument
+  const attestations = document.attestations
+  if (!isAttestationArray(attestations)) {
+    throw new Error('a stored rulebook version snapshot has no attestations array')
+  }
+  // A pre-#163 snapshot has no `trustedAuthorities` member. The read model
+  // presents it as an empty collection without rewriting the stored bytes.
+  return {
+    ...document,
+    attestations: attestations.map((attestation) => {
+      const authorities = attestation.trustedAuthorities
+      if (authorities !== undefined && !Array.isArray(authorities)) {
+        throw new Error('a stored trust-authority collection is not an array')
+      }
+      return { ...attestation, trustedAuthorities: authorities ?? [] }
+    }),
+  }
 }

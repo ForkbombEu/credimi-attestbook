@@ -53,6 +53,7 @@ export {
   PUBLICATION_EVENT_FORMAT,
   PUBLICATION_EVENT_TYPE,
   PUBLICATION_STATUSES,
+  TRUST_AUTHORITY_FRAMEWORK_TYPES,
   type ActorAuthMethod,
   type AttestationType,
   type AuditAction,
@@ -91,12 +92,22 @@ export {
   type RulebookVersion,
   type RulebookVersionContent,
   type SchemaReference,
+  type TrustAuthority,
+  type TrustAuthorityFrameworkType,
+  type TrustAuthorityInput,
   type UpdateAttestationInput,
   type UpdateProviderInput,
   type UpdateRulebookInput,
   type UpdateSchemaReferenceInput,
   type VersionDigestVerification,
 } from './types'
+
+export {
+  MAX_TRUST_AUTHORITIES_PER_ATTESTATION,
+  MAX_TRUST_AUTHORITY_VALUE_LENGTH,
+  isBase64Url,
+  requireTrustAuthorities,
+} from './trust-authorities'
 
 export {
   MAX_ATTESTATIONS_PER_RULEBOOK,

@@ -123,7 +123,7 @@ wired answers `503` with a typed code instead of a placeholder success response.
   endpoints and new optional request members are allowed. Removing or renaming a field,
   changing a type or status, or making an optional request member required is a breaking
   change and requires `/api/v2`.
-- The OpenAPI document's `info.version` tracks the contract document (currently `1.18.0`,
+- The OpenAPI document's `info.version` tracks the contract document (currently `1.19.0`,
   additive after the lifecycle and comparison operations added by #41, the publication
   export operations added by #42, issuer discovery added by #43, issuer fixture generation
   added by #44, the mock-backed capture explorer added by #48, the optional pinned
@@ -133,9 +133,10 @@ wired answers `503` with a typed code instead of a placeholder success response.
   registration added by #99, hosted-schema issuer fixture grounding added by #102, the
   hosted/external schema provenance projection added by #103, the public publication
   event feed added by #116, anonymous webhook subscription registration and management
-  added by #117, the callback verification and activation handshake added by #118, and the
-  durable delivery outbox, retries and delivery-status view added by #120); it is separate
-  from the package version reported by `/health`.
+  added by #117, the callback verification and activation handshake added by #118, the
+  durable delivery outbox, retries and delivery-status view added by #120, and the
+  per-attestation trust-authority authoring contract added by #163); it is separate from
+  the package version reported by `/health`.
 - Clients must tolerate unknown response fields. Unknown request members are ignored by the
   handlers except where the API deliberately projects a whitelist (internal registry
   metadata, provenance and the import identity can never be set through the API).
@@ -159,18 +160,18 @@ in Phase 1.
 | `POST` | `/api/v1/auth/logout` | session | `204` + `Set-Cookie` | Revoke the server-side session and expire the cookie; idempotent. |
 | `GET` | `/api/v1/providers` | no | `200` | Public provider projection (`id`, `name`, `createdAt`) used by the catalog UI. |
 | `GET` | `/api/v1/rulebooks` | no | `200` | Filtered, paginated catalogue listing. Query parameters: `providerId`, `status`, `limit` (default 50, max 100), `offset` (default 0). |
-| `POST` | `/api/v1/rulebooks` | yes | `201` + `Location` | Create a draft rulebook, its attestation types and their schema references. An optional top-level `schemaReferences` array adds rulebook-level references. `sourceUrl` is optional and may be omitted or `null`. |
+| `POST` | `/api/v1/rulebooks` | yes | `201` + `Location` | Create a draft rulebook, its attestation types with their trust-authority declarations and schema references. An optional top-level `schemaReferences` array adds rulebook-level references. `sourceUrl` is optional and may be omitted or `null`. |
 | `GET` | `/api/v1/rulebooks/{rulebookId}` | no | `200` | One rulebook's public product metadata. |
-| `GET` | `/api/v1/rulebooks/{rulebookId}/draft` | no | `200` | The draft working copy as one editable document (metadata, attestation types with references, rulebook-level references). |
-| `PUT` | `/api/v1/rulebooks/{rulebookId}/draft` | yes | `200` | Full replacement of the owning provider's draft working copy. `409 immutable` for a published/historical rulebook; frozen version snapshots and artifacts are never changed. |
+| `GET` | `/api/v1/rulebooks/{rulebookId}/draft` | no | `200` | The draft working copy as one editable document (metadata, attestation types with trust-authority declarations and references, rulebook-level references). |
+| `PUT` | `/api/v1/rulebooks/{rulebookId}/draft` | yes | `200` | Full replacement of the owning provider's draft working copy. `409 immutable` for a published/historical rulebook; frozen version snapshots and artifacts are never changed. An attestation matched by name whose input omits `trustedAuthorities` keeps the stored set; an explicit array replaces it. |
 | `POST` | `/api/v1/rulebooks/validate-draft` | no | `200` | Read-only live validation of an unsaved draft document: structural findings plus TS11 v1.0.1 adapter findings and explicit limitations. |
-| `GET` | `/api/v1/rulebooks/{rulebookId}/attestations` | no | `200` | Attestation types of the working copy, each with its schema references. |
+| `GET` | `/api/v1/rulebooks/{rulebookId}/attestations` | no | `200` | Attestation types of the working copy, each with its trust-authority declarations and schema references. |
 | `GET` | `/api/v1/rulebooks/{rulebookId}/schema-references` | no | `200` | Every schema reference of the working copy, including rulebook-level references. |
 | `GET` | `/api/v1/rulebooks/{rulebookId}/versions` | no | `200` | Draft, published and historical versions in creation order. |
 | `GET` | `/api/v1/rulebooks/{rulebookId}/events` | no | `200` | Public, unauthenticated feed of durable `rulebook.published` events in ascending publication order. Query parameters: `limit` (default 50, max 100) and the opaque `cursor` from a previous page. Each event pins the exact version label and snapshot digest. |
 | `POST` | `/api/v1/rulebooks/{rulebookId}/versions` | yes | `201` + `Location` | Freeze the current working copy as a new draft version. |
 | `GET` | `/api/v1/rulebooks/{rulebookId}/versions/{version}` | no | `200` | One version record and its content digest. |
-| `GET` | `/api/v1/rulebooks/{rulebookId}/versions/{version}/content` | no | `200` | The exact snapshot bytes; `Content-Digest` and `ETag` carry the SHA-256. |
+| `GET` | `/api/v1/rulebooks/{rulebookId}/versions/{version}/content` | no | `200` | The exact snapshot bytes; `Content-Digest` and `ETag` carry the SHA-256. A frozen attestation type carries its `trustedAuthorities` when its set was non-empty, and the member is absent for an empty or pre-feature set. |
 | `GET` | `/api/v1/rulebooks/{rulebookId}/versions/{version}/schema-references` | no | `200` | Schema references frozen in the exact version snapshot, grouped by attestation type plus rulebook-level references. A reference whose exact URI is a stored AttestBook document carries its hosted media type, SHA-256 digest, SRI pin and permanent URL; every other value is reported as external. The snapshot bytes are never rewritten. |
 | `POST` | `/api/v1/rulebooks/{rulebookId}/versions/{version}/publish` | yes | `200` | Publish the owning provider's draft version. Answers `409 conflict` without changing state when the `credential_types` readiness check fails; `409 immutable` for a historical version. |
 | `POST` | `/api/v1/rulebooks/{rulebookId}/versions/{version}/refresh` | yes | `200` | Re-snapshot a draft version from the current working copy; an unchanged snapshot is a no-op and published/historical versions answer `409 immutable`. |
@@ -252,6 +253,21 @@ snapshot and not on a TS11/OWF wire document:
       "attestationLoS": "iso_18045_high",
       "bindingType": "key",
       "supportedFormats": ["dc+sd-jwt"],
+      "trustedAuthorities": [
+        {
+          "frameworkType": "etsi_tl",
+          "value": "https://lists.example.org/lote.jws",
+          "isLOTE": true
+        },
+        {
+          "frameworkType": "aki",
+          "value": "AAECAwQFBgcICQoLDA0ODw"
+        },
+        {
+          "frameworkType": "openid_federation",
+          "value": "https://federation.example.org/entities/issuer"
+        }
+      ],
       "schemaReferences": [
         {
           "formatIdentifier": "dc+sd-jwt",
@@ -268,15 +284,25 @@ snapshot and not on a TS11/OWF wire document:
 ```
 
 `PUT /api/v1/rulebooks/{rulebookId}/draft` replaces the whole document in one transaction:
-rulebook metadata, attestation types and both per-attestation and rulebook-level schema
-references. Internal provenance, metadata, the import identity and publication state are not
-accepted from the caller; a whitelist projection strips them first. An attestation matched by
-name and a reference matched by attestation, `formatIdentifier` and `uri` keep their
-registry-internal metadata and identity, so saving an imported draft unchanged does not
-reset its importer provenance; new or changed entries start with `{}`. The write is
-**idempotent** (the same document produces the same working copy), authorized by the owning
-provider's bearer token, and allowed only while the rulebook's working copy status is
-`draft`. Published and historical rulebooks answer `409 immutable`; an invalid document
+rulebook metadata, attestation types with their trust-authority declarations, and both
+per-attestation and rulebook-level schema references. Internal provenance, metadata, the
+import identity and publication state are not accepted from the caller; a whitelist
+projection strips them first. An attestation matched by name and a reference matched by
+attestation, `formatIdentifier` and `uri` keep their registry-internal metadata and identity,
+so saving an imported draft unchanged does not reset its importer provenance; new or changed
+entries start with `{}`.
+
+`trustedAuthorities` is optional and accepts zero or more declarations. The `etsi_tl`
+framework requires an absolute URI and an explicit `isLOTE` boolean; `aki` requires a
+base64url X.509 Authority Key Identifier; `openid_federation` requires an absolute Entity
+Identifier; `isLOTE` is forbidden on the latter two. The server bounds the array and each
+value, rejects a repeated framework/value declaration, and answers `400 invalid_request` with
+the failing entry's path. An omitted array on an attestation matched by name keeps the stored
+set, so a client that predates this member cannot erase authorities; an explicit `[]` clears
+it. The values are declarations only: no URL is fetched and issuer trust is never evaluated
+or inferred. The write is **idempotent** (the same document produces the same working copy),
+authorized by the owning provider's bearer token, and allowed only while the rulebook's
+working copy status is `draft`. Published and historical rulebooks answer `409 immutable`; an invalid document
 answers `400` and leaves the previous working copy untouched. Editing a rulebook that has
 published versions never mutates those snapshots or their content-addressed artifacts.
 
@@ -309,8 +335,9 @@ value is reported but does not prevent persisting a work-in-progress draft. `pro
 `null` when the document's `applicableSpec` is outside the implemented TS11 v1.0.1 live
 checks. Standards validation projects each attestation type into a SchemaMeta document (the
 source URL stands in for the rulebook URI; a fixed placeholder is used when no source URL is
-set) and runs the real adapter, so the editor reports actual adapter findings rather than a
-second hand-written rule set. It makes no TS11 or ETSI conformance claim.
+set), including its authored `trustedAuthorities`, and runs the real adapter, so the editor
+reports actual adapter findings rather than a second hand-written rule set. It makes no TS11
+or ETSI conformance claim.
 
 ### 3.3 Version comparison and publication readiness
 
@@ -318,7 +345,10 @@ second hand-written rule set. It makes no TS11 or ETSI conformance claim.
 authored content of two stored snapshots. The path version is the baseline, `to` is the
 compared version, and both must belong to the same rulebook. The comparison is a structural
 diff, not a byte diff: the snapshot identity fields (`format`, `rulebookId` and the version
-label) are excluded, so two labels with the same content report `identical: true`. Object
+label) are excluded, so two labels with the same content report `identical: true`. Trust
+authority changes appear as ordinary JSON Pointer changes below
+`/attestations/<index>/trustedAuthorities`, and a pre-feature snapshot without the member is
+compared as an empty collection rather than as a spurious change. Object
 keys are visited in sorted order and the change list is sorted by JSON Pointer path, so the
 same two snapshots always produce the same response. Each change is `added`, `removed` or
 `changed` and carries the `before` and/or `after` value.

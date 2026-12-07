@@ -165,6 +165,39 @@ try {
   })
   registry.publishRulebookVersion(writer.actor, hostedRulebook.id, '1.0')
 
+  // Seed a published snapshot that has the pre-#163 shape: one attestation
+  // type and no `trustedAuthorities` member in its frozen bytes. It is owned by
+  // the administrator provider so a local UAT can open its next version with
+  // the administrator session and observe the legacy-compatible empty set.
+  const preFeatureRulebook = registry.createRulebook(administrator.actor, {
+    name: 'UAT Pre-Feature Snapshot Rulebook',
+    description: 'Disposable published snapshot without trust-authority declarations',
+    applicableSpec: 'ts11@1.0.1',
+    attestations: [
+      {
+        name: 'PID',
+        attestationLoS: 'iso_18045_high',
+        bindingType: 'key',
+        supportedFormats: ['dc+sd-jwt'],
+      },
+    ],
+  })
+  const preFeatureAttestation = registry
+    .listAttestations(preFeatureRulebook.id)
+    .find((candidate) => candidate.name === 'PID')
+  if (preFeatureAttestation === undefined) {
+    throw new Error('UAT setup failed to create the pre-feature attestation type')
+  }
+  registry.addSchemaReference(administrator.actor, preFeatureRulebook.id, {
+    formatIdentifier: 'dc+sd-jwt',
+    uri: 'https://issuer.example.org/schemas/uat-pre-feature',
+    attestationId: preFeatureAttestation.id,
+  })
+  const preFeatureVersion = registry.createRulebookVersion(administrator.actor, preFeatureRulebook.id, {
+    version: '1.0',
+  })
+  registry.publishRulebookVersion(administrator.actor, preFeatureRulebook.id, '1.0')
+
   const passwordHash = await Bun.password.hash(UAT_ADMIN_PASSWORD, { algorithm: 'argon2id' })
   const environment: readonly (readonly [string, string])[] = [
     ['DATABASE_PATH', databasePath],
@@ -208,6 +241,13 @@ try {
           rulebookName: hostedRulebook.name,
           version: hostedVersion.version,
           attestationType: hostedAttestation.name,
+          format: 'dc+sd-jwt',
+        },
+        preFeatureSnapshotRulebook: {
+          rulebookId: preFeatureRulebook.id,
+          rulebookName: preFeatureRulebook.name,
+          version: preFeatureVersion.version,
+          attestationType: preFeatureAttestation.name,
           format: 'dc+sd-jwt',
         },
       },

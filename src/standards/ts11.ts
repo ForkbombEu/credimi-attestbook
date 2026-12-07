@@ -212,11 +212,11 @@ function parseTrustAuthorities(
         )
       } else {
         isLOTE = entry.isLOTE
-        if (isLOTE && frameworkType !== undefined && frameworkType !== 'etsi_tl') {
+        if (frameworkType !== undefined && frameworkType !== 'etsi_tl') {
           diagnostics.push(
             invalidInput(
               'invalid_member_value',
-              'isLOTE may only be true for frameworkType "etsi_tl"',
+              'isLOTE is only allowed for frameworkType "etsi_tl"',
               `${path}.isLOTE`,
             ),
           )
@@ -521,11 +521,11 @@ function buildTrustAuthorityWire(
       diagnostics.push(invalidInput('invalid_member_value', 'expected a boolean', `${path}.isLOTE`))
       return undefined
     }
-    if (authority.isLOTE && authority.frameworkType !== 'etsi_tl') {
+    if (authority.frameworkType !== 'etsi_tl') {
       diagnostics.push(
         invalidInput(
           'invalid_member_value',
-          'isLOTE may only be true for frameworkType "etsi_tl"',
+          'isLOTE is only allowed for frameworkType "etsi_tl"',
           `${path}.isLOTE`,
         ),
       )

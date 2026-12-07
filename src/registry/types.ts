@@ -66,6 +66,40 @@ export interface AuthenticatedActor {
   readonly tokenId: string | null
 }
 
+/** Trust framework types a provider can author for an attestation type. */
+export const TRUST_AUTHORITY_FRAMEWORK_TYPES = ['etsi_tl', 'aki', 'openid_federation'] as const
+
+export type TrustAuthorityFrameworkType = (typeof TRUST_AUTHORITY_FRAMEWORK_TYPES)[number]
+
+/**
+ * A declaration of how one attestation type identifies its trusted issuers
+ * (#163). It is product-authored data, not a trust evaluation: AttestBook
+ * stores the reference and never fetches the URL or checks the AKI.
+ *
+ * `etsi_tl` carries an explicit `isLOTE` choice; the sub-qualifier is
+ * forbidden on `aki` and `openid_federation`.
+ */
+export type TrustAuthority =
+  | {
+      readonly frameworkType: 'etsi_tl'
+      /** A Trusted List URI. */
+      readonly value: string
+      /** `true` for ETSI TS 119 602 LoTE, `false` for ETSI TS 119 612 TL. */
+      readonly isLOTE: boolean
+    }
+  | {
+      readonly frameworkType: 'aki' | 'openid_federation'
+      /** A base64url X.509 AKI or an OpenID Federation Entity Identifier. */
+      readonly value: string
+    }
+
+/** A trust authority supplied by an authoring caller before normalization. */
+export interface TrustAuthorityInput {
+  readonly frameworkType: string
+  readonly value: string
+  readonly isLOTE?: boolean
+}
+
 export interface AttestationType {
   readonly id: string
   readonly rulebookId: string
@@ -77,6 +111,8 @@ export interface AttestationType {
   readonly attestationLoS: string
   readonly bindingType: string
   readonly supportedFormats: readonly string[]
+  /** Per-attestation trust-authority declarations (#163). */
+  readonly trustedAuthorities: readonly TrustAuthority[]
   /** AttestBook-internal metadata; never written into a standards document. */
   readonly metadata: JsonObject
   readonly createdAt: string
@@ -295,6 +331,8 @@ export interface CreateAttestationInput {
   readonly attestationLoS: string
   readonly bindingType: string
   readonly supportedFormats?: readonly string[]
+  /** Per-attestation trust-authority declarations (#163). */
+  readonly trustedAuthorities?: readonly TrustAuthorityInput[]
   /**
    * Schema references for this attestation type, created in the same
    * transaction as its rulebook. Used by the import pipeline (#30); the
@@ -309,6 +347,8 @@ export interface UpdateAttestationInput {
   readonly attestationLoS?: string
   readonly bindingType?: string
   readonly supportedFormats?: readonly string[]
+  /** Omitted keeps the stored authorities; an explicit array replaces them. */
+  readonly trustedAuthorities?: readonly TrustAuthorityInput[]
   readonly metadata?: JsonObject
 }
 
@@ -394,6 +434,13 @@ export interface DraftAttestationInput {
   readonly attestationLoS: string
   readonly bindingType: string
   readonly supportedFormats?: readonly string[]
+  /**
+   * Per-attestation trust-authority declarations (#163). Omitted on an
+   * attestation matched by name keeps its stored values so a legacy client
+   * that does not know the member does not erase them; an explicit array
+   * replaces them, and an empty array clears them.
+   */
+  readonly trustedAuthorities?: readonly TrustAuthorityInput[]
   readonly schemaReferences?: readonly DraftSchemaReferenceInput[]
   readonly metadata?: JsonObject
 }

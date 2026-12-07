@@ -137,6 +137,18 @@ export function serializeDraftDocument(document: DraftContentDocument): string {
         attestationLoS: attestation.attestationLoS,
         bindingType: attestation.bindingType,
         supportedFormats: attestation.supportedFormats,
+        // The JSON editor is the only authority control until the dedicated
+        // editor slice lands, so preserve declarations it does not render.
+        ...(attestation.trustedAuthorities === undefined ||
+        attestation.trustedAuthorities.length === 0
+          ? {}
+          : {
+              trustedAuthorities: attestation.trustedAuthorities.map((authority) => ({
+                frameworkType: authority.frameworkType,
+                value: authority.value,
+                ...(authority.isLOTE === undefined ? {} : { isLOTE: authority.isLOTE }),
+              })),
+            }),
         schemaReferences: attestation.schemaReferences.map((reference) => ({
           formatIdentifier: reference.formatIdentifier,
           uri: reference.uri,

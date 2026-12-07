@@ -48,6 +48,78 @@ describe('deterministic version comparison', () => {
     expect(diff.summary).toEqual({ added: 0, removed: 0, changed: 0 })
   })
 
+  test('reports a trust-authority change with its JSON Pointer path', () => {
+    const from = document({
+      attestations: [
+        {
+          name: 'Person Identification Data',
+          attestationLoS: 'iso_18045_high',
+          bindingType: 'key',
+          supportedFormats: ['dc+sd-jwt'],
+          trustedAuthorities: [
+            {
+              frameworkType: 'etsi_tl',
+              value: 'https://lists.example.org/lote.jws',
+              isLOTE: true,
+            },
+          ],
+          schemaReferences: [],
+        },
+      ],
+    })
+    const to = document({
+      version: '1.1',
+      attestations: [
+        {
+          name: 'Person Identification Data',
+          attestationLoS: 'iso_18045_high',
+          bindingType: 'key',
+          supportedFormats: ['dc+sd-jwt'],
+          trustedAuthorities: [
+            {
+              frameworkType: 'etsi_tl',
+              value: 'https://lists.example.org/trusted-list.xml',
+              isLOTE: false,
+            },
+          ],
+          schemaReferences: [],
+        },
+      ],
+    })
+
+    const diff = compareVersionDocuments(from, to)
+    expect(diff.identical).toBe(false)
+    expect(diff.changes).toEqual([
+      {
+        path: '/attestations/0/trustedAuthorities/0/isLOTE',
+        kind: 'changed',
+        before: true,
+        after: false,
+      },
+      {
+        path: '/attestations/0/trustedAuthorities/0/value',
+        kind: 'changed',
+        before: 'https://lists.example.org/lote.jws',
+        after: 'https://lists.example.org/trusted-list.xml',
+      },
+    ])
+  })
+
+  test('treats a legacy snapshot without the member as an empty collection', () => {
+    const legacy = document()
+    const withEmpty = document({
+      version: '1.1',
+      attestations: [
+        {
+          ...legacy.attestations[0]!,
+          trustedAuthorities: [],
+        },
+      ],
+    })
+
+    expect(compareVersionDocuments(legacy, withEmpty).identical).toBe(true)
+  })
+
   test('reports a changed scalar with its path and both values', () => {
     const diff = compareVersionDocuments(
       document(),
