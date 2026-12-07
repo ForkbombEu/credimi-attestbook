@@ -250,6 +250,21 @@ describe('draft trust-authority API', () => {
     expect(invalid.status).toBe(400)
     const error = await json<{ error: { message: string } }>(invalid)
     expect(error.error.message).toContain('attestations[0].trustedAuthorities[0].value')
+
+    const emptyQuery = await request(
+      app,
+      'PUT',
+      `/api/v1/rulebooks/${rulebookId}/draft`,
+      draft([
+        attestation('PID', [
+          { frameworkType: 'openid_federation', value: 'https://federation.example.org?' },
+        ]),
+      ]),
+      token,
+    )
+    expect(emptyQuery.status).toBe(400)
+    const emptyQueryError = await json<{ error: { message: string } }>(emptyQuery)
+    expect(emptyQueryError.error.message).toContain('attestations[0].trustedAuthorities[0].value')
   })
 
   test('reports a structural authority error on the validation endpoint and refuses the save', async () => {

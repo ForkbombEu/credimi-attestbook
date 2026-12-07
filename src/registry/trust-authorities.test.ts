@@ -167,25 +167,46 @@ describe('trust authorities in the draft working copy', () => {
       value: 'HTTPS://Lists.Example.org/tl.xml',
       isLOTE: false,
     }
-    const rulebook = registry.createRulebook(
-      actor,
-      content([attestation('PID', [federation, trustedList])]),
-    )
-
-    expect(registry.getDraftContent(rulebook.id).attestations[0]?.trustedAuthorities).toEqual([
+    const federationWithPort = {
+      frameworkType: 'openid_federation' as const,
+      value: 'https://federation.example.org:8443/entities/issuer',
+    }
+    const federationWithIpv6 = {
+      frameworkType: 'openid_federation' as const,
+      value: 'https://[2001:db8::1]/e',
+    }
+    const trustedListWithQuery = {
+      frameworkType: 'etsi_tl' as const,
+      value: 'https://lists.example.org/tl.xml?x=1#f',
+      isLOTE: true,
+    }
+    const trustedListWithEscape = {
+      frameworkType: 'etsi_tl' as const,
+      value: 'https://lists.example.org/a%20b',
+      isLOTE: false,
+    }
+    const authorities = [
       federation,
       trustedList,
-    ])
+      federationWithPort,
+      federationWithIpv6,
+      trustedListWithQuery,
+      trustedListWithEscape,
+    ]
+    const rulebook = registry.createRulebook(actor, content([attestation('PID', authorities)]))
+
+    expect(registry.getDraftContent(rulebook.id).attestations[0]?.trustedAuthorities).toEqual(
+      authorities,
+    )
 
     registry.createRulebookVersion(actor, rulebook.id, { version: '1.0' })
     const frozen = registry.getRulebookVersionContent(rulebook.id, '1.0')
     if (frozen === null) {
       throw new Error('the frozen version must be readable')
     }
-    expect(parseRulebookVersionDocument(frozen.bytes).attestations[0]?.trustedAuthorities).toEqual([
-      federation,
-      trustedList,
-    ])
+    expect(parseRulebookVersionDocument(frozen.bytes).attestations[0]?.trustedAuthorities).toEqual(
+      authorities,
+    )
     expect(new TextDecoder().decode(frozen.bytes)).toContain(
       '"value":"https://federation.example.org"',
     )
@@ -286,6 +307,16 @@ describe('trust authorities in the draft working copy', () => {
         path: 'trustedAuthorities[0].value',
       },
       {
+        name: 'Federation Entity Identifier with an empty query',
+        authorities: [
+          {
+            frameworkType: 'openid_federation',
+            value: 'https://federation.example.org?',
+          },
+        ],
+        path: 'trustedAuthorities[0].value',
+      },
+      {
         name: 'Federation Entity Identifier with a fragment',
         authorities: [
           {
@@ -296,11 +327,93 @@ describe('trust authorities in the draft working copy', () => {
         path: 'trustedAuthorities[0].value',
       },
       {
+        name: 'Federation Entity Identifier with an empty fragment',
+        authorities: [
+          {
+            frameworkType: 'openid_federation',
+            value: 'https://federation.example.org/e#',
+          },
+        ],
+        path: 'trustedAuthorities[0].value',
+      },
+      {
+        name: 'Federation Entity Identifier with empty query and fragment',
+        authorities: [
+          {
+            frameworkType: 'openid_federation',
+            value: 'https://federation.example.org/e?#',
+          },
+        ],
+        path: 'trustedAuthorities[0].value',
+      },
+      {
+        name: 'Federation Entity Identifier without a host',
+        authorities: [
+          {
+            frameworkType: 'openid_federation',
+            value: 'https:///federation.example.org',
+          },
+        ],
+        path: 'trustedAuthorities[0].value',
+      },
+      {
+        name: 'Federation Entity Identifier with empty userinfo',
+        authorities: [
+          {
+            frameworkType: 'openid_federation',
+            value: 'https://@federation.example.org/e',
+          },
+        ],
+        path: 'trustedAuthorities[0].value',
+      },
+      {
         name: 'Federation Entity Identifier with embedded credentials',
         authorities: [
           {
             frameworkType: 'openid_federation',
             value: 'https://user:pw@federation.example.org/entity',
+          },
+        ],
+        path: 'trustedAuthorities[0].value',
+      },
+      {
+        name: 'Federation Entity Identifier with a malformed percent escape',
+        authorities: [
+          {
+            frameworkType: 'openid_federation',
+            value: 'https://federation.example.org/%zz',
+          },
+        ],
+        path: 'trustedAuthorities[0].value',
+      },
+      {
+        name: 'Federation Entity Identifier with a bare percent',
+        authorities: [
+          {
+            frameworkType: 'openid_federation',
+            value: 'https://federation.example.org/%',
+          },
+        ],
+        path: 'trustedAuthorities[0].value',
+      },
+      {
+        name: 'Trusted List URI without a host',
+        authorities: [
+          {
+            frameworkType: 'etsi_tl',
+            value: 'https:///lists.example.org/tl.xml',
+            isLOTE: false,
+          },
+        ],
+        path: 'trustedAuthorities[0].value',
+      },
+      {
+        name: 'Trusted List URI with a malformed percent escape',
+        authorities: [
+          {
+            frameworkType: 'etsi_tl',
+            value: 'https://lists.example.org/%zz',
+            isLOTE: false,
           },
         ],
         path: 'trustedAuthorities[0].value',

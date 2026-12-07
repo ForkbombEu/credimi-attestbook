@@ -37,6 +37,16 @@ const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+={0,2}$/
 
 /** RFC 3986 characters accepted in an authority URI, including percent escapes. */
 const URI_CHARACTERS = /^[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]+$/
+/** A percent sign must be followed by exactly two hexadecimal digits. */
+const BAD_PERCENT = /%(?![0-9A-Fa-f]{2})/
+/** scheme "://" authority path-abempty [ "?" query ] [ "#" fragment ] */
+const HIERARCHICAL_URI = /^([A-Za-z][A-Za-z0-9+.-]*):\/\/([^/?#]*)([^?#]*)(\?[^#]*)?(#.*)?$/
+/** RFC 3986 reg-name, including percent-encoded octets. */
+const REG_NAME = /^(?:[A-Za-z0-9\-._~!$&'()*+,;=]|%[0-9A-Fa-f]{2})+$/
+/** IPv6 or IPv4-mapped literal; `new URL` performs the final syntactic check. */
+const IP_LITERAL = /^\[[0-9A-Fa-f:.]+\]$/
+/** Splits an authority into an optional port without splitting an IP literal. */
+const HOST_AND_PORT = /^(\[[^\]]*\]|[^:]*)(?::(\d*))?$/
 
 interface VerbatimUriOptions {
   readonly httpsOnly: boolean
@@ -50,32 +60,42 @@ interface VerbatimUriOptions {
  */
 function requireVerbatimUri(value: unknown, field: string, options: VerbatimUriOptions): string {
   const raw = requireText(value, field, MAX_TRUST_AUTHORITY_VALUE_LENGTH)
-  if (!URI_CHARACTERS.test(raw)) {
-    throw invalidInput(`${field} must be an RFC 3986 URI without spaces or non-ASCII characters`)
+  if (!URI_CHARACTERS.test(raw) || BAD_PERCENT.test(raw)) {
+    throw invalidInput(
+      `${field} must be an RFC 3986 URI without spaces, non-ASCII characters or malformed percent escapes`,
+    )
   }
-  let parsed: URL
-  try {
-    parsed = new URL(raw)
-  } catch {
-    throw invalidInput(`${field} must be an absolute URI`)
+
+  // Inspect the authored string itself. `new URL` repairs some malformed input
+  // (empty components, a missing authority), so its parsed fields cannot be used
+  // for the host, query, fragment or userinfo checks.
+  const match = HIERARCHICAL_URI.exec(raw)
+  if (match === null) {
+    throw invalidInput(`${field} must be an absolute URI with an authority`)
   }
-  const scheme = options.httpsOnly ? 'https' : 'http or https'
-  if (
-    (options.httpsOnly
-      ? parsed.protocol !== 'https:'
-      : parsed.protocol !== 'http:' && parsed.protocol !== 'https:') ||
-    !(options.httpsOnly ? /^https:\/\//i.test(raw) : /^https?:\/\//i.test(raw))
-  ) {
-    throw invalidInput(`${field} must use ${scheme}`)
+  const [, scheme = '', authority = '', , query, fragment] = match
+  const lowerScheme = scheme.toLowerCase()
+  const schemeOk = options.httpsOnly
+    ? lowerScheme === 'https'
+    : lowerScheme === 'http' || lowerScheme === 'https'
+  if (!schemeOk) {
+    throw invalidInput(`${field} must use ${options.httpsOnly ? 'https' : 'http or https'}`)
   }
-  if (parsed.hostname === '') {
-    throw invalidInput(`${field} must contain a host`)
-  }
-  if (parsed.username !== '' || parsed.password !== '') {
+  if (authority.includes('@')) {
     throw invalidInput(`${field} must not embed credentials`)
   }
-  if (!options.allowQueryAndFragment && (parsed.search !== '' || parsed.hash !== '')) {
+  const hostAndPort = HOST_AND_PORT.exec(authority)
+  const host = hostAndPort?.[1] ?? ''
+  if (hostAndPort === null || host === '' || !(REG_NAME.test(host) || IP_LITERAL.test(host))) {
+    throw invalidInput(`${field} must contain a host`)
+  }
+  if (!options.allowQueryAndFragment && (query !== undefined || fragment !== undefined)) {
     throw invalidInput(`${field} must not contain a query or fragment component`)
+  }
+  try {
+    new URL(raw)
+  } catch {
+    throw invalidInput(`${field} must be an absolute URI`)
   }
   return raw
 }
