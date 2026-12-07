@@ -62,7 +62,7 @@ describe('GET /docs', () => {
     // whatever public host the reverse proxy serves. The source-repository link
     // is the one deliberate absolute destination.
     const absoluteDestinations = [...body.matchAll(/(?:src|href)="([^"]+)"/g)]
-      .map((match) => match[1])
+      .map((match) => match[1] ?? '')
       .filter((value) => /^https?:\/\//.test(value))
     expect(absoluteDestinations).toEqual([REPOSITORY_URL])
     expect(body).not.toMatch(/(?:src|href)="\/\//)
