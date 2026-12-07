@@ -18,6 +18,11 @@ import { OPENAPI_DOCUMENT_PATH, buildOpenApiDocument } from './openapi'
 
 const docsPage = readFileSync(fileURLToPath(new URL('../../ui/docs.html', import.meta.url)), 'utf8')
 
+// The only absolute destination the page may embed is its deliberate link to
+// the public source repository (issue #166); assets and the contract stay
+// root-relative so the page works behind any public host.
+const REPOSITORY_URL = 'https://github.com/ForkbombEu/credimi-attestbook'
+
 const uiDirectory = mkdtempSync(join(tmpdir(), 'attestbook-docs-ui-'))
 mkdirSync(join(uiDirectory, 'assets'))
 writeFileSync(join(uiDirectory, 'docs.html'), docsPage)
@@ -49,13 +54,17 @@ describe('GET /docs', () => {
     }
   })
 
-  test('references only local assets and the same-origin contract', async () => {
+  test('references only local assets, the same-origin contract and the repository link', async () => {
     const body = await (await app.request('/docs')).text()
 
-    // The page itself must not embed a third-party origin or an absolute host:
-    // the browser resolves the contract path against whatever public host the
-    // reverse proxy serves.
-    expect(body).not.toMatch(/https?:\/\//)
+    // The page must not embed a third-party asset host or an absolute host of
+    // its own: the browser resolves its assets and the contract path against
+    // whatever public host the reverse proxy serves. The source-repository link
+    // is the one deliberate absolute destination.
+    const absoluteDestinations = [...body.matchAll(/(?:src|href)="([^"]+)"/g)]
+      .map((match) => match[1])
+      .filter((value) => /^https?:\/\//.test(value))
+    expect(absoluteDestinations).toEqual([REPOSITORY_URL])
     expect(body).not.toMatch(/(?:src|href)="\/\//)
     expect(body).not.toContain('localhost')
   })

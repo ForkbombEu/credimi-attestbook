@@ -74,8 +74,9 @@ The repository-link slice of
 `GitHub repository` link to the shared site footer on every product page and the equivalent
 link to the standalone `/docs` documentation navigation. Both open
 `https://github.com/ForkbombEu/credimi-attestbook` in a new tab and stay visible and keyboard
-reachable at desktop and phone widths. The Scalar reference, the footer's two sub-bars and
-every other view are unchanged.
+reachable at desktop and phone widths. The `/docs` HTTP route test still rejects absolute asset
+or contract URLs: the repository link is the page's single allowed absolute destination. The
+Scalar reference, the footer's two sub-bars and every other view are unchanged.
 
 **Authoritative spec:** [`docs/specification.md`](specification.md) §14
 (UI-001/UI-002/UI-005/UI-006), §15 (authentication and authorization), §11 (FR-019) and §2.2
