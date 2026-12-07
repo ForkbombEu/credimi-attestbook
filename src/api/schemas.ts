@@ -543,6 +543,24 @@ export const healthResponseSchema = z.object({
   version: z.string(),
 })
 
+/**
+ * One published TS11 catalogue verification key (#169). The JWKS carries only
+ * public EC P-256 material; a private `d` member is never part of the response.
+ */
+export const catalogJwkSchema = z.object({
+  kty: z.literal('EC'),
+  crv: z.literal('P-256'),
+  x: z.string().min(1),
+  y: z.string().min(1),
+  kid: z.string().min(1),
+  alg: z.literal('ES256'),
+  use: z.literal('sig'),
+})
+
+export const catalogJwksResponseSchema = z.object({
+  keys: z.array(catalogJwkSchema),
+})
+
 export const errorEnvelopeSchema = z.object({
   error: z.object({
     code: z.enum([
@@ -560,6 +578,7 @@ export const errorEnvelopeSchema = z.object({
       'registry_unavailable',
       'validation_unavailable',
       'fixture_unavailable',
+      'catalog_signing_unavailable',
       'internal_error',
     ]),
     message: z.string(),
@@ -1679,6 +1698,7 @@ export const verifierConstraintsResponseSchema = z.object({
 export const OPENAPI_COMPONENTS = {
   ErrorEnvelope: errorEnvelopeSchema,
   HealthResponse: healthResponseSchema,
+  CatalogJwksResponse: catalogJwksResponseSchema,
   AdminLoginRequest: adminLoginRequestSchema,
   AdminSession: adminSessionSchema,
   AdminSessionResponse: adminSessionResponseSchema,

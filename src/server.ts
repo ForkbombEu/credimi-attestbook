@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { createApp } from './app'
 import { AdminAuth, loadAdminLoginConfig } from './auth'
 import { createMockCaptureExplorer } from './capture'
+import { createCatalogSigning, type CatalogSigning } from './catalog'
 import { loadConfig } from './config'
 import { openDatabase } from './db/database'
 import { applyMigrations } from './db/migrations'
@@ -15,6 +16,24 @@ import { CredentialValidator, RulebookSnapshotCache } from './validation'
 const UI_DIST_PATH = './dist/ui'
 
 const config = loadConfig()
+
+// TS11 catalogue response signing is optional: without CATALOG_SIGNING_JWKS the
+// standalone application still serves every configured route, but no catalogue
+// response or key set is issued. A malformed enabled configuration fails here,
+// before the listener starts, instead of generating a disposable identity.
+let catalogSigning: CatalogSigning
+try {
+  catalogSigning = await createCatalogSigning(config.catalogSigning)
+} catch (error) {
+  console.error(error instanceof Error ? error.message : 'invalid catalogue signing configuration')
+  process.exit(1)
+}
+if (!catalogSigning.available) {
+  console.warn(
+    'CATALOG_SIGNING_JWKS is not set: TS11 catalogue response signing and public key publication are unavailable',
+  )
+}
+
 const database = openDatabase(config.databasePath)
 applyMigrations(database)
 
@@ -104,6 +123,7 @@ const app = createApp({
   subscriptions,
   webhookOutbox,
   adminAuth,
+  catalogSigning,
   publicBaseUrl: config.publicBaseUrl,
   ...(existsSync(UI_DIST_PATH) ? { uiRoot: UI_DIST_PATH } : {}),
 })

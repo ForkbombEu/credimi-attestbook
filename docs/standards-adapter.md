@@ -24,6 +24,7 @@ validation engine (those arrive in later slices).
 | `src/standards/ts11.ts` | TS11 v1.0.1 translation extension (OWF cannot parse this shape) |
 | `src/standards/codec.ts` | Profile detection, parse/validate/serialize orchestration |
 | `src/standards/jose.ts` | Strict JOSE policy around OWF `signSchemaMeta`/`verifySchemaMeta` |
+| `src/catalog/signing.ts` | TS11 catalogue outer-envelope signing and JWKS publication with `jose` (#169); never re-serializes the supplied `SchemaMeta` |
 | `src/standards/references.ts` | SRI reference-resolution boundary around OWF `resolveSchemaReferences` |
 | `src/standards/diagnostics.ts` | Structured diagnostics and their `invalid_input` / `unsupported_operation` split |
 
@@ -41,12 +42,14 @@ wire modules remain an implementation detail.
 | Structural parsing and validation | adapter-owned translation extension | real package `validateSchemaMeta` | `ts11-codec.test.ts`, `owf-codec.test.ts` |
 | Serialization | adapter-owned translation extension | real package validation after building | `serializeTs11SchemaMeta`, `serializeOwfSchemaMeta` |
 | Strict baseline validation | `validateSchemaMetaDocument` rejects additions | OWF validates, then the adapter baseline-strict check rejects unknown top-level members | `ts11-codec.test.ts`, `owf-codec.test.ts` |
-| JWS signing | **unsupported** (see §7) | real `signSchemaMeta` behind the JOSE policy | `jose.test.ts` |
-| JWS verification | **unsupported** for the TS11 list envelope | real `verifySchemaMeta` behind the JOSE policy | `jose.test.ts` |
+| Bare `SchemaMeta` JWS | not the TS11 catalogue response form | real `signSchemaMeta` behind the JOSE policy | `jose.test.ts` |
+| TS11 catalogue response JWS (outer `{ iss, iat, data }` envelope) | supported by `src/catalog/signing.ts` (#169): ES256, stable `kid`, configured issuer and JWKS URL | **not provided**; implemented outside OWF with the pinned `jose` package | `src/catalog/signing.test.ts`, `src/api/catalog-jwks.test.ts` |
 | SRI reference resolution | only for OWF-representable documents, sha256 only; disabling verification is reported `not_tested` | real `resolveSchemaReferences` | `references.test.ts` |
 
 The tests execute the real pinned package under Bun. Browser-style mocks are not used for
-`validateSchemaMeta`, `signSchemaMeta`, `verifySchemaMeta` or `resolveSchemaReferences`.
+`validateSchemaMeta`, `signSchemaMeta`, `verifySchemaMeta` or `resolveSchemaReferences`. The
+catalogue-envelope tests execute `jose` and verify each compact JWT independently with the
+published public JWKS.
 
 ### 2.1 OWF public API used by production code
 
@@ -177,24 +180,50 @@ of the real package:
 | Trust | x5c chain, trust anchor and `trustedAuthorities` are **not** validated; every successful verification carries `trust_not_tested`. |
 
 TS11 catalogue response signing uses a `{ iss, iat, data }` list envelope that OWF does not
-implement. It is an unsupported operation in this adapter; only bare OWF-profile
-`SchemaMeta` JWS is supported. On verification, OWF checks the signature first. The header policy then runs, and only
-when the signature and header are acceptable is a rejected payload checked for the TS11
-envelope shape and then for an explicit `supportedFormats` discriminator: those cases
-return `unsupported_ts11_envelope` or `unsupported_profile`, while a payload that matches
-neither remains `invalid_schema_meta`. A forged signature or forbidden header is always
+implement. The bare OWF-profile `SchemaMeta` JWS above is unchanged and still rejects a TS11
+envelope payload as an unsupported operation. The outer envelope has its own module and
+policy (§6.1); it is not a second verification of the OWF profile. On OWF verification, the
+package checks the signature first. The header policy then runs, and only when the signature
+and header are acceptable is a rejected payload checked for the TS11 envelope shape and then
+for an explicit `supportedFormats` discriminator: those cases return
+`unsupported_ts11_envelope` or `unsupported_profile`, while a payload that matches neither
+remains `invalid_schema_meta`. A forged signature or forbidden header is always
 `invalid_input`, never an unsupported operation.
+
+### 6.1 TS11 catalogue response JWS (#169)
+
+The catalogue read envelope is implemented in `src/catalog/signing.ts` with the maintained
+`jose` package, because the mandatory OWF package signs only a bare OWF-profile
+`SchemaMeta`. The module does not parse, validate, re-serialize or translate the supplied
+TS11 `SchemaMeta`; it embeds the object exactly as given. In particular a
+`trustedAuthorities` array keeps all entries even though the upstream catalogue OpenAPI
+references a single object.
+
+| Check | Behaviour |
+| --- | --- |
+| Envelope | List: `{ iss, iat, data: { total, limit, offset, data: SchemaMeta[] } }`. Detail: the documented single-entry `{ iss, iat, data: SchemaMeta }`, because TS11 §5.3.1 defines the detail read in prose and the upstream OpenAPI omits it. |
+| Algorithm | ES256 over P-256 only; the protected header is `alg: ES256`, `typ: JWT`, `kid`. |
+| Key id | The configured stable `kid`; the signing JWK must carry a unique non-empty `kid`. |
+| Issuer | The trusted `PUBLIC_BASE_URL` origin. `Host`, `Forwarded` and `X-Forwarded-*` are never consulted. |
+| Key discovery | `x-jku-url` is `<PUBLIC_BASE_URL>/api/v1/.well-known/jwks.json`; the public JWKS contains all configured verification keys during a rotation overlap. |
+| Private material | `CATALOG_SIGNING_JWKS` is environment-only; the published JWK is rebuilt from exported public components, so `d`, CRT members, `key_ops` and `ext` never appear. |
+| Disabled signing | The signer is a typed unavailable result; catalogue routes answer `503 catalog_signing_unavailable`, never unsigned success. The rest of the application keeps working. |
+| Invalid enabled signing | Malformed JSON, an unsupported key type/curve/algorithm/use, a missing or duplicate `kid`, a wrong private-key count or a private/public mismatch fails startup. |
+| Not claimed | The JWS protects catalogue metadata only. It does not validate `trustedAuthorities`, certificate chains or trust anchors, and its tests do not claim TS11 conformance. |
 
 ## 7. Unsupported functions
 
 The following are explicitly out of scope or unsupported, and are reported rather than
 silently approximated:
 
-- TS11 catalogue response envelope signing (`{ iss, iat, data }`) and any catalogue API
-  server/client. The publication export (#42, [`docs/api.md`](api.md) §3.4) therefore reports
-  `signature.status: "unsupported"` rather than signing the internal version snapshot with
-  `signSchemaMeta`, which is defined only for a bare OWF-profile `SchemaMeta`; the export
-  integrity is the SHA-256 digest of the exact bytes.
+- The OWF package's own catalogue support: `signSchemaMeta`/`verifySchemaMeta` handle only a
+  bare OWF-profile `SchemaMeta` and do not provide the TS11 `{ iss, iat, data }` catalogue
+  envelope. AttestBook implements that missing outer envelope in `src/catalog/signing.ts`
+  (§6.1). The publication export (#42, [`docs/api.md`](api.md) §3.4) still reports
+  `signature.status: "unsupported"`: a version snapshot is not a catalogue `SchemaMeta`
+  response, and signing it with `signSchemaMeta` or the catalogue envelope would invent
+  semantics neither standard defines. Export integrity remains the SHA-256 digest of the
+  exact bytes.
 - Certificate-chain, trust-anchor, trusted-list and `trustedAuthorities` verification
   (reported `trust_not_tested`).
 - `sha384`/`sha512` SRI verification or resolution through OWF (sha256 only). The SRI

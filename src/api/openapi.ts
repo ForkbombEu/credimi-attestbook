@@ -86,6 +86,11 @@ const TAG_DESCRIPTIONS: readonly { readonly name: string; readonly description: 
       'Typed verifier constraints and explicitly partial OpenID4VP-aware policy mappings of pinned rulebook versions.',
   },
   {
+    name: 'catalog',
+    description:
+      'TS11 catalogue response signing and the public verification keys that clients use with the `x-jku-url` response header. The response-signing module fixes `iss` and the JWKS URL to the configured public origin; request host and forwarding headers never select them. The catalogue list and detail data routes are a separate slice; this tag documents only the key-discovery endpoint.',
+  },
+  {
     name: 'subscriptions',
     description:
       'Anonymous webhook-subscription registration for publicly published rulebooks, management with a per-subscription token, an explicit callback verification handshake, a durable at-least-once publication-delivery outbox and a bounded management-token-protected delivery-status view. Registration stores a pending subscription only; the management-token authenticated verification initiation contacts the callback endpoint, and publication delivery runs asynchronously in the in-process dispatcher after the publication transaction commits.',
@@ -245,7 +250,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
       version: API_CONTRACT_VERSION,
       summary: 'Versioned REST contract for the implemented AttestBook capabilities.',
       description: [
-        'This is the product REST API described by docs/specification.md §13; it is not the TS11 catalogue API.',
+        'This is the product REST API described by docs/specification.md §13. Apart from the TS11 catalogue verification-key endpoint, it is not the TS11 catalogue data API.',
         'The major version is carried in the URL under `/api/v1`. Within v1 only additive, backwards-compatible',
         'changes are made. Successful responses use a `{ "data": ... }` envelope (lists add `pagination`);',
         'failures use `{ "error": { "code", "message", "details"? } }`. Reads are public; writes accept either an',
