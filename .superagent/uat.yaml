@@ -16,7 +16,8 @@
 #   curl -sS -i http://127.0.0.1:3000/api/v1/rulebooks | tee artifacts/list.txt
 # An artifact whose command keeps the URL on a continuation line or in a shell
 # variable cannot be associated with the running application by the evidence
-# checker.
+# checker. Paste the literal resource URL, including the rulebook id, into the
+# curl command instead of expanding an id variable inside the path.
 #
 # Observed-result wording: the evidence checker treats the numeric part of
 # "TS 119 602" / "TS 119 612" as an HTTP status when no matching response was
