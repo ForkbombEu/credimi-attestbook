@@ -10,6 +10,11 @@
 # docs/api.md §3.15.1 and §3.15.2. uat:setup generates a disposable
 # SUBSCRIPTION_WEBHOOK_SIGNING_KEY in dist/uat/admin.env, and registration
 # returns the derived per-subscription webhook secret exactly once.
+#
+# UAT evidence checker: for every artifact, use one command of the form
+#   curl -sS -i http://127.0.0.1:3000/api/v1/rulebooks/<literal-id>/draft | tee artifacts/<name>.txt
+# with the literal resource URL (not a shell variable) and no -D/-o header/body
+# split; a multi-line or variable-based capture is not attributed to the app.
 version: 1
 default_environment: local
 environments:
