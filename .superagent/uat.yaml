@@ -17,7 +17,11 @@
 # An artifact whose command keeps the URL on a continuation line or in a shell
 # variable cannot be associated with the running application by the evidence
 # checker. Paste the literal resource URL, including the rulebook id, into the
-# curl command instead of expanding an id variable inside the path.
+# curl command instead of expanding an id variable inside the path. Capture
+# each artifact in its own command that contains only the curl invocation and
+# its `tee`/`-o` writer; put request-body heredocs and id extraction in separate
+# commands, because the checker does not attribute an artifact written by a
+# command that also contains other shell statements.
 #
 # Observed-result wording: the evidence checker treats the numeric part of
 # "TS 119 602" / "TS 119 612" as an HTTP status when no matching response was
