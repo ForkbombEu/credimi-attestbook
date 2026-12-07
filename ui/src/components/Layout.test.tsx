@@ -81,6 +81,7 @@ describe('Credimi Extras chrome', () => {
     expect(repository).toHaveAttribute('href', 'https://github.com/ForkbombEu/credimi-attestbook')
     expect(repository).toHaveAttribute('target', '_blank')
     expect(repository!.getAttribute('rel')).toContain('noopener')
+    expect(repository!.getAttribute('rel')).toContain('noreferrer')
 
     expect(login).toHaveTextContent('Log in')
 

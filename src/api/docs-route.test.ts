@@ -60,11 +60,9 @@ describe('GET /docs', () => {
     // The page must not embed a third-party asset host or an absolute host of
     // its own: the browser resolves its assets and the contract path against
     // whatever public host the reverse proxy serves. The source-repository link
-    // is the one deliberate absolute destination.
-    const absoluteDestinations = [...body.matchAll(/(?:src|href)="([^"]+)"/g)]
-      .map((match) => match[1] ?? '')
-      .filter((value) => /^https?:\/\//.test(value))
-    expect(absoluteDestinations).toEqual([REPOSITORY_URL])
+    // is the one deliberate absolute URL anywhere in the document.
+    const absoluteUrls = body.match(/https?:\/\/[^\s"'<>)]+/g) ?? []
+    expect(absoluteUrls).toEqual([REPOSITORY_URL])
     expect(body).not.toMatch(/(?:src|href)="\/\//)
     expect(body).not.toContain('localhost')
   })
