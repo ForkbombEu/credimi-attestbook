@@ -219,6 +219,70 @@ describe('draft working-copy replacement', () => {
     expect(registry.getRulebook(rulebook.id)?.publicationStatus).toBe('draft')
   })
 
+  test('keeps a renamed attestation identity through an explicit draft id', () => {
+    setup()
+    const owner = provision('rename')
+    const rulebook = seedDraft(fixture!.registry, owner.actor)
+    const before = fixture!.registry.getDraftContent(rulebook.id).attestations[0]
+    if (before === undefined) {
+      throw new Error('expected the seeded attestation type')
+    }
+
+    const saved = fixture!.registry.replaceDraftContent(owner.actor, rulebook.id, {
+      name: rulebook.name,
+      description: rulebook.description,
+      sourceUrl: rulebook.sourceUrl,
+      applicableSpec: rulebook.applicableSpec,
+      attestations: [
+        {
+          id: before.id,
+          name: 'Renamed Attestation',
+          attestationLoS: before.attestationLoS,
+          bindingType: before.bindingType,
+          supportedFormats: [...before.supportedFormats],
+          schemaReferences: [
+            { formatIdentifier: 'dc+sd-jwt', uri: 'https://issuer.example.org/schemas/pid' },
+          ],
+        },
+      ],
+    })
+    expect(saved.attestations[0]?.id).toBe(before.id)
+    expect(saved.attestations[0]?.name).toBe('Renamed Attestation')
+
+    // The frozen snapshot carries the same public schema identity.
+    fixture!.registry.createRulebookVersion(owner.actor, rulebook.id, { version: '1.0.0' })
+    const content = fixture!.registry.getRulebookVersionContent(rulebook.id, '1.0.0')
+    if (content === null) {
+      throw new Error('expected the frozen snapshot')
+    }
+    const snapshot = JSON.parse(Buffer.from(content.bytes).toString('utf8')) as {
+      attestations: { name: string; schemaId?: string }[]
+    }
+    expect(snapshot.attestations[0]?.name).toBe('Renamed Attestation')
+    expect(snapshot.attestations[0]?.schemaId).toBe(before.id)
+
+    // A caller cannot mint a public identity by supplying an unknown id.
+    expectRegistryError(
+      () =>
+        fixture!.registry.replaceDraftContent(owner.actor, rulebook.id, {
+          name: rulebook.name,
+          description: rulebook.description,
+          sourceUrl: rulebook.sourceUrl,
+          applicableSpec: rulebook.applicableSpec,
+          attestations: [
+            {
+              id: '00000000-0000-4000-8000-000000000000',
+              name: 'Forged Identity',
+              attestationLoS: before.attestationLoS,
+              bindingType: before.bindingType,
+              supportedFormats: [...before.supportedFormats],
+            },
+          ],
+        }),
+      'invalid_input',
+    )
+  })
+
   test('preserves unchanged internal metadata and row identity across a save', () => {
     const { registry } = setup()
     const provider = provision('one')

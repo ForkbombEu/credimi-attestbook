@@ -167,6 +167,11 @@ there is no raw JSON editor. `Save draft` replaces the whole working copy with
 one `PUT /api/v1/rulebooks/<id>/draft` request; the same document produces the
 same working copy.
 
+Each attestation type has a stable server-assigned `id`. The editor round-trips
+it, so renaming a type keeps its public TS11 schema UUID; a new type omits the
+field and receives one from the server. The id cannot be chosen by the caller
+and only names an attestation type that already belongs to this rulebook.
+
 Rulebook-level schema references (those that belong to no attestation type) are
 listed read-only in the editor and kept unchanged in the saved document.
 

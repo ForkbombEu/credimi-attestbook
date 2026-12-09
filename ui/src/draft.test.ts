@@ -21,6 +21,7 @@ import { HOSTED_SCHEMA } from './test/fixtures'
 const DOCUMENT: DraftContentDocument = {
   attestations: [
     {
+      id: '6f0e2c1a-3b7d-4c8e-9f10-123456789abc',
       name: 'Person Identification Data',
       attestationLoS: 'iso_18045_high',
       bindingType: 'key',

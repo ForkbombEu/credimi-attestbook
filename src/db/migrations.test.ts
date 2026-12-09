@@ -50,6 +50,7 @@ describe('registry migrations', () => {
         'audit_log',
         'auth_tokens',
         'credential_schema_documents',
+        'legacy_schema_identities',
         'providers',
         'publication_events',
         'rulebook_versions',
@@ -62,6 +63,65 @@ describe('registry migrations', () => {
       ]) {
         expect(tables).toContain(table)
       }
+    } finally {
+      database.close()
+    }
+  })
+
+  test('keeps legacy schema identities append-only and scoped to a stored version', () => {
+    const database = createDatabase()
+    try {
+      applyMigrations(database, { now: () => FIXED_NOW })
+      database
+        .query(
+          `INSERT INTO providers (id, name, publication_authority, metadata_json, created_at)
+           VALUES ('provider-legacy-id', 'Provider', 'account-legacy-id', '{}', ?)`,
+        )
+        .run(FIXED_NOW)
+      database
+        .query(
+          `INSERT INTO rulebooks (id, provider_id, name, applicable_spec, created_at, updated_at)
+           VALUES ('rulebook-legacy-id', 'provider-legacy-id', 'Legacy', 'ts11@1.0.1', ?, ?)`,
+        )
+        .run(FIXED_NOW, FIXED_NOW)
+      database
+        .query('INSERT INTO artifacts (digest, media_type, bytes, created_at) VALUES (?, ?, ?, ?)')
+        .run('c'.repeat(64), 'application/json', new Uint8Array([0x7b, 0x7d]), FIXED_NOW)
+      database
+        .query(
+          `INSERT INTO rulebook_versions (
+            id, rulebook_id, version, status, content_digest, spec_version,
+            provenance_json, created_at, published_at
+          ) VALUES ('version-legacy-id', 'rulebook-legacy-id', '1.0.0', 'published', ?, 'ts11@1.0.1', '{}', ?, ?)`,
+        )
+        .run('c'.repeat(64), FIXED_NOW, FIXED_NOW)
+
+      const insert = () =>
+        database
+          .query(
+            `INSERT INTO legacy_schema_identities (
+              rulebook_version_id, attestation_name, schema_id, created_at
+            ) VALUES ('version-legacy-id', 'PID', '6f0e2c1a-3b7d-4c8e-9f10-123456789abc', ?)`,
+          )
+          .run(FIXED_NOW)
+      insert()
+      expect(() => insert()).toThrow('legacy schema identity already exists')
+      expect(() =>
+        database
+          .query(
+            "UPDATE legacy_schema_identities SET schema_id = '00000000-0000-4000-8000-000000000000'",
+          )
+          .run(),
+      ).toThrow('legacy schema identities are immutable')
+      expect(() =>
+        database
+          .query(
+            `INSERT INTO legacy_schema_identities (
+              rulebook_version_id, attestation_name, schema_id, created_at
+            ) VALUES ('missing-version', 'PID', '6f0e2c1a-3b7d-4c8e-9f10-123456789abc', ?)`,
+          )
+          .run(FIXED_NOW),
+      ).toThrow()
     } finally {
       database.close()
     }

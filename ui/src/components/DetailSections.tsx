@@ -531,15 +531,32 @@ function VersionSchemaReferencesPanel({
 export function VersionsSection({
   snapshot,
   api,
+  focusVersion = null,
 }: {
   readonly snapshot: RulebookDetailSnapshot
   readonly api: CatalogApi
+  /** Frozen version label from the rulebook-view URL, when one was requested. */
+  readonly focusVersion?: string | null
 }) {
   const { rulebook, versions, availability } = snapshot
   const current = latestVersion(versions)
   const ordered = versionsNewestFirst(versions)
-  const [openVersionId, setOpenVersionId] = useState<string | null>(null)
+  const focused =
+    focusVersion === null || focusVersion === undefined
+      ? undefined
+      : ordered.find((version) => version.version === focusVersion)
+  const [openVersionId, setOpenVersionId] = useState<string | null>(focused?.id ?? null)
   const panelPrefix = `version-panel-${useId().replaceAll(':', '')}`
+
+  // The public TS11 catalogue links the human-readable rulebook view of the
+  // exact frozen version it projected. Opening that version's frozen schema
+  // references makes the version binding concrete for a human reader.
+  useEffect(() => {
+    if (focused !== undefined) {
+      setOpenVersionId(focused.id)
+    }
+  }, [focused?.id])
+
   return (
     <section className="content-section" aria-labelledby="versions-heading">
       <h2 id="versions-heading">Version history</h2>

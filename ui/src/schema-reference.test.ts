@@ -30,6 +30,7 @@ const VALID_SCHEMA = JSON.stringify({
 const DOCUMENT: DraftContentDocument = {
   attestations: [
     {
+      id: '6f0e2c1a-3b7d-4c8e-9f10-123456789abc',
       name: 'Payment Account',
       attestationLoS: 'iso_18045_high',
       bindingType: 'cryptographic',
@@ -43,6 +44,7 @@ const DOCUMENT: DraftContentDocument = {
       ],
     },
     {
+      id: '7a1f3d2b-4c5e-4f60-8a7b-23456789abcd',
       name: 'Account Details',
       attestationLoS: 'iso_18045_high',
       bindingType: 'key',
@@ -402,6 +404,7 @@ const ATTESTATION_DOCUMENT = JSON.stringify({
   id: 'kept-top-level',
   attestations: [
     {
+      id: '6f0e2c1a-3b7d-4c8e-9f10-123456789abc',
       name: 'Payment Account',
       attestationLoS: 'iso_18045_high',
       bindingType: 'key',
@@ -413,6 +416,7 @@ const ATTESTATION_DOCUMENT = JSON.stringify({
       extension: { kept: true },
     },
     {
+      id: '7a1f3d2b-4c5e-4f60-8a7b-23456789abcd',
       name: 'Account Details',
       attestationLoS: 'iso_18045_moderate',
       bindingType: 'claim',

@@ -288,6 +288,8 @@ export interface DraftTrustAuthority {
 }
 
 export interface DraftAttestation {
+  /** Stable server-assigned identity, round-tripped to preserve it on rename. */
+  readonly id: string
   readonly name: string
   readonly attestationLoS: string
   readonly bindingType: string
@@ -324,6 +326,7 @@ export interface DraftSchemaReferenceInput {
 }
 
 export interface DraftAttestationInput {
+  readonly id?: string
   readonly name: string
   readonly attestationLoS: string
   readonly bindingType: string

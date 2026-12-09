@@ -275,6 +275,7 @@ export function toDraftRulebookResource(
     applicableSpec: rulebook.applicableSpec,
     publicationStatus: rulebook.publicationStatus,
     attestations: attestations.map((attestation) => ({
+      id: attestation.id,
       name: attestation.name,
       attestationLoS: attestation.attestationLoS,
       bindingType: attestation.bindingType,

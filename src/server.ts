@@ -47,6 +47,23 @@ const schemaSandbox = {
   tempDir: config.schemaSandboxTempDir,
 }
 const registry = new Registry({ database, schemaSandboxLimits: schemaSandbox })
+// A snapshot published before #168 has no frozen schema identity. Backfill the
+// durable conservative mapping once, before the public catalogue can read it;
+// a renamed or removed legacy type stays unmapped and is omitted with a
+// diagnostic instead of being given a guessed identity.
+try {
+  const legacy = registry.backfillLegacySchemaIdentities()
+  if (legacy.unmapped > 0) {
+    console.warn(
+      `TS11 catalogue: ${String(legacy.unmapped)} legacy published attestation type(s) have no unambiguous schema identity and are omitted`,
+    )
+  }
+} catch (error) {
+  console.error(
+    'TS11 catalogue: the legacy schema identity backfill failed; ambiguous entries stay omitted',
+    error instanceof Error ? error.message : error,
+  )
+}
 // Anonymous webhook subscriptions stay inert until the subscriber explicitly
 // verifies its callback. Production keeps the test-only loopback HTTP opt-in
 // off, so only public HTTPS callback URLs are accepted and contacted; the local

@@ -133,6 +133,7 @@ export function serializeDraftDocument(document: DraftContentDocument): string {
   return JSON.stringify(
     {
       attestations: document.attestations.map((attestation) => ({
+        ...(attestation.id === undefined ? {} : { id: attestation.id }),
         name: attestation.name,
         attestationLoS: attestation.attestationLoS,
         bindingType: attestation.bindingType,

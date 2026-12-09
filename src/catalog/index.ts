@@ -31,3 +31,15 @@ export type {
   CreateCatalogSigningOptions,
   UnavailableCatalogSigning,
 } from './signing'
+
+export {
+  isSchemaId,
+  projectRulebookVersion,
+  SCHEMA_META_PROJECTION_FORMAT,
+  SchemaCatalogProjection,
+  type ProjectVersionInput,
+  type PublishedSchemaCatalog,
+  type PublishedSchemaCatalogOptions,
+  type PublishedSchemaMetaEntry,
+  type SchemaMetaProjectionIssue,
+} from './projection'

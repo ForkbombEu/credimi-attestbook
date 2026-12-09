@@ -182,6 +182,15 @@ export function RulebookDetailPage({ api, rulebookId, onNavigate }: RulebookDeta
   )
 }
 
+/** Frozen version label requested by the public rulebook-view URL (#168). */
+function requestedVersion(): string | null {
+  if (typeof window === 'undefined') {
+    return null
+  }
+  const value = new URLSearchParams(window.location.search).get('version')
+  return value === null || value.trim() === '' ? null : value.trim()
+}
+
 function DetailContent({
   api,
   snapshot,
@@ -201,7 +210,7 @@ function DetailContent({
       )}
 
       <AttestationsSection snapshot={snapshot} />
-      <VersionsSection snapshot={snapshot} api={api} />
+      <VersionsSection snapshot={snapshot} api={api} focusVersion={requestedVersion()} />
       <VersionComparisonPanel api={api} rulebookId={rulebook.id} versions={versions} />
       <CompatibilitySection onNavigate={onNavigate} />
     </>

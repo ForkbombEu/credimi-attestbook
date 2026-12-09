@@ -21,6 +21,7 @@ import subscriptionVerification from '../../migrations/0009_subscription_verific
 import subscriptionWebhookKey from '../../migrations/0010_subscription_webhook_key.sql' with { type: 'text' }
 import webhookDeliveryOutbox from '../../migrations/0011_webhook_delivery_outbox.sql' with { type: 'text' }
 import trustAuthorities from '../../migrations/0012_trust_authorities.sql' with { type: 'text' }
+import legacySchemaIdentities from '../../migrations/0013_legacy_schema_identities.sql' with { type: 'text' }
 
 export interface Migration {
   /** Stable, ordered version such as `0001_registry`. */
@@ -54,6 +55,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: '0010_subscription_webhook_key', sql: subscriptionWebhookKey },
   { version: '0011_webhook_delivery_outbox', sql: webhookDeliveryOutbox },
   { version: '0012_trust_authorities', sql: trustAuthorities },
+  { version: '0013_legacy_schema_identities', sql: legacySchemaIdentities },
 ]
 
 export function migrationChecksum(sql: string): string {

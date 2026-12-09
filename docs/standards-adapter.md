@@ -25,6 +25,7 @@ validation engine (those arrive in later slices).
 | `src/standards/codec.ts` | Profile detection, parse/validate/serialize orchestration |
 | `src/standards/jose.ts` | Strict JOSE policy around OWF `signSchemaMeta`/`verifySchemaMeta` |
 | `src/catalog/signing.ts` | TS11 catalogue outer-envelope signing and JWKS publication with `jose` (#169); never re-serializes the supplied `SchemaMeta` |
+| `src/catalog/projection.ts` | Published-snapshot read model that builds each catalogue `SchemaMeta` with `serializeTs11SchemaMeta` (#168); reads no draft state and fetches no reference |
 | `src/standards/references.ts` | SRI reference-resolution boundary around OWF `resolveSchemaReferences` |
 | `src/standards/diagnostics.ts` | Structured diagnostics and their `invalid_input` / `unsupported_operation` split |
 
@@ -88,6 +89,13 @@ Rules:
   sub-qualifier rule. `isLoTE`/`isLOTE` is accepted only on `etsi_tl`; the TS11 wire key is
   `isLOTE` (the prose spells it `isLoTE`). The product snapshot keeps the same declarations
   as product data and never serializes an OWF `verificationMethod` or `x509` anchor.
+- The published-catalogue projection (#168) builds each `SchemaMeta` from a frozen snapshot
+  through this same TS11 codec. It supplies the frozen `schemaId`, version, rulebook URI,
+  attestation values, `trustedAuthorities` and schema references, and an incomplete entry
+  makes the codec fail, so the catalogue omits it rather than emitting a partial document.
+  The projection is not a second authoring model: it reads no draft row and fetches no
+  reference. A two-component registry label such as `1.0` is projected as canonical SemVer
+  `1.0.0` because TS11 requires a SemVer.
 
 Product metadata is a **separate type** (`ProductMetadata`) and a separate wrapper
 (`AttestBookSchemaMeta`). Serializers take only `CanonicalSchemaMeta`; the
@@ -270,6 +278,12 @@ silently approximated:
   unsupported formats and resolver failures;
 - diagnostics that separate `invalid_input` from `unsupported_operation`, and product
   metadata that never reaches a serialized document.
+
+`src/catalog/projection.test.ts` additionally executes the published-snapshot projection
+through this codec for multi-attestation rulebooks, all trust-authority models, hosted and
+external references with SRI, draft exclusion, version rollover, restart stability, legacy
+mapping and incomplete-entry omission. It is a projection test, not a TS11 conformance
+claim.
 
 The suite runs under the CI Bun version pinned in
 `.github/workflows/ci.yml`. No TS11, ETSI EN 319 482-3,

@@ -98,8 +98,10 @@ import {
 } from './validation'
 import {
   buildRulebookVersionDocument,
+  parseRulebookVersionDocument,
   RULEBOOK_VERSION_MEDIA_TYPE,
   serializeRulebookVersion,
+  type RulebookVersionDocument,
 } from './versioning'
 import type { SchemaSandboxLimits } from '../validation/schema-sandbox'
 
@@ -409,6 +411,9 @@ export class Registry {
     const previousAttestationsByName = new Map(
       previousAttestations.map((attestation) => [attestation.name, attestation]),
     )
+    const previousAttestationsById = new Map(
+      previousAttestations.map((attestation) => [attestation.id, attestation]),
+    )
     const referenceKey = (attestationId: string | null, formatIdentifier: string, uri: string) =>
       `${attestationId ?? ''}\u0000${formatIdentifier}\u0000${uri}`
     const previousReferencesByKey = new Map(
@@ -421,9 +426,28 @@ export class Registry {
     const attestationInputs = input.attestations ?? []
     assertArray(attestationInputs, 'attestations', MAX_ATTESTATIONS_PER_RULEBOOK)
     const previousAttestationIds: Array<string | undefined> = []
+    const claimedAttestationIds = new Set<string>()
     const attestations = attestationInputs.map((attestationInput, index) => {
       const built = this.buildAttestation(existing.id, attestationInput, index, at)
-      const previous = previousAttestationsByName.get(built.name)
+      // An explicit id names an existing attestation type in this rulebook and
+      // keeps its identity across a rename (#168). It can never select or mint
+      // a new public schema id: an unknown or foreign id is invalid input.
+      let previous: AttestationType | undefined
+      if (attestationInput.id !== undefined) {
+        const providedId = requireIdentifier(attestationInput.id, `attestations[${index}].id`)
+        if (claimedAttestationIds.has(providedId)) {
+          throw invalidInput(`attestations[${index}].id repeats the attestation id "${providedId}"`)
+        }
+        claimedAttestationIds.add(providedId)
+        previous = previousAttestationsById.get(providedId)
+        if (previous === undefined) {
+          throw invalidInput(
+            `attestations[${index}].id does not identify an attestation type in this rulebook`,
+          )
+        }
+      } else {
+        previous = previousAttestationsByName.get(built.name)
+      }
       previousAttestationIds[index] = previous?.id
       if (previous === undefined) {
         return built
@@ -438,21 +462,28 @@ export class Registry {
       // while an explicit array (including `[]`) replaces it.
       return {
         ...built,
+        id: previous.id,
+        createdAt: previous.createdAt,
         ...(attestationInput.trustedAuthorities === undefined
           ? { trustedAuthorities: previous.trustedAuthorities }
           : {}),
-        ...(attestationInput.metadata === undefined
-          ? { id: previous.id, metadata: previous.metadata, createdAt: previous.createdAt }
-          : {}),
+        ...(attestationInput.metadata === undefined ? { metadata: previous.metadata } : {}),
       }
     })
 
     const names = new Set<string>()
+    const resultingIds = new Set<string>()
     for (const attestation of attestations) {
       if (names.has(attestation.name)) {
         throw invalidInput(`attestations must not repeat the name "${attestation.name}"`)
       }
       names.add(attestation.name)
+      if (resultingIds.has(attestation.id)) {
+        throw invalidInput(
+          `attestations must not resolve to the same attestation id "${attestation.id}"`,
+        )
+      }
+      resultingIds.add(attestation.id)
     }
 
     const schemaReferences: SchemaReference[] = []
@@ -992,6 +1023,104 @@ export class Registry {
     const id = requireIdentifier(rulebookId, 'rulebookId')
     this.requireRulebook(id)
     return this.store.listRulebookVersions(id)
+  }
+
+  /**
+   * Every currently published version across the registry (#168). Historical
+   * versions are superseded and excluded; the catalogue links only the newest
+   * published version of each rulebook, even while a draft exists.
+   */
+  listPublishedRulebookVersions(): readonly RulebookVersion[] {
+    return this.store.listPublishedRulebookVersions()
+  }
+
+  /**
+   * Durable schema identity of one legacy frozen attestation, or `null` when no
+   * unambiguous mapping was established. Public catalogue reads use this table
+   * only; they never derive identity from the mutable working copy.
+   */
+  getLegacySchemaIdentity(versionId: string, attestationName: string): string | null {
+    return this.store.getLegacySchemaIdentity(
+      requireIdentifier(versionId, 'versionId'),
+      requireText(attestationName, 'attestationName', MAX_NAME_LENGTH),
+    )
+  }
+
+  /**
+   * Establishes the durable schema identity of published snapshots that predate
+   * the frozen `attestations[].schemaId` member (#168).
+   *
+   * A legacy attestation is mapped only when exactly one attestation type with
+   * the same name still exists in the rulebook's working copy. A renamed,
+   * removed or duplicated legacy type is ambiguous and stays unmapped; the
+   * catalogue then omits it with a diagnostic instead of guessing a public
+   * identity. The mapping is insert-once, so repeated starts and concurrent
+   * backfills cannot change an identity already served.
+   *
+   * This is a one-time repair, not part of a catalogue query.
+   */
+  backfillLegacySchemaIdentities(): {
+    readonly mapped: number
+    readonly unmapped: number
+  } {
+    let mapped = 0
+    let unmapped = 0
+    const now = this.now()
+
+    for (const version of this.store.listPublishedRulebookVersions()) {
+      const content = this.getRulebookVersionContent(version.rulebookId, version.version)
+      if (content === null) {
+        continue
+      }
+      const actualDigest = sha256Hex(content.bytes)
+      if (actualDigest !== version.contentDigest) {
+        // A corrupt artifact is not a reason to invent an identity; the public
+        // projection reports the integrity failure and omits the entry.
+        continue
+      }
+      let document: RulebookVersionDocument
+      try {
+        document = parseRulebookVersionDocument(content.bytes)
+      } catch {
+        // A malformed stored snapshot is a server fault reported by the public
+        // projection; the backfill must not prevent the application starting.
+        continue
+      }
+      const currentAttestations = this.store.listAttestations(version.rulebookId)
+      for (const attestation of document.attestations) {
+        if (attestation.schemaId !== undefined) {
+          continue
+        }
+        const existing = this.store.getLegacySchemaIdentity(version.id, attestation.name)
+        if (existing !== null) {
+          mapped += 1
+          continue
+        }
+        const matches = currentAttestations.filter(
+          (candidate) => candidate.name === attestation.name,
+        )
+        const match = matches.length === 1 ? matches[0] : undefined
+        if (match === undefined) {
+          unmapped += 1
+          continue
+        }
+        const inserted = this.store.insertLegacySchemaIdentity({
+          rulebook_version_id: version.id,
+          attestation_name: attestation.name,
+          schema_id: match.id,
+          created_at: now,
+        })
+        if (inserted) {
+          mapped += 1
+        } else if (this.store.getLegacySchemaIdentity(version.id, attestation.name) !== null) {
+          mapped += 1
+        } else {
+          unmapped += 1
+        }
+      }
+    }
+
+    return { mapped, unmapped }
   }
 
   getRulebookVersion(rulebookId: string, version: string): RulebookVersion | null {

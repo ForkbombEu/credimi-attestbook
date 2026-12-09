@@ -180,6 +180,40 @@ describe('draft editor write API', () => {
     expect((await json<{ data: DraftRulebookResource }>(reread)).data.name).toBe('Edited draft')
   })
 
+  test('keeps the attestation id across a rename sent by the editor', async () => {
+    const { app, rulebookId, token } = setup()
+    const before = await app.request(`/api/v1/rulebooks/${rulebookId}/draft`)
+    const beforeBody = await json<{ data: DraftRulebookResource }>(before)
+    const attestation = beforeBody.data.attestations[0]
+    if (attestation === undefined) {
+      throw new Error('expected the seeded attestation type')
+    }
+
+    const response = await app.request(`/api/v1/rulebooks/${rulebookId}/draft`, {
+      method: 'PUT',
+      headers: headers(token),
+      body: JSON.stringify({
+        ...SAVE_BODY,
+        attestations: [
+          {
+            ...SAVE_BODY.attestations[0],
+            id: attestation.id,
+            name: 'Renamed Identification Data',
+          },
+        ],
+      }),
+    })
+    expect(response.status).toBe(200)
+    const body = await json<{ data: DraftRulebookResource }>(response)
+    assertSchema('DraftRulebookResponse', body)
+    expect(body.data.attestations[0]?.id).toBe(attestation.id)
+    expect(body.data.attestations[0]?.name).toBe('Renamed Identification Data')
+
+    // The public schema UUID is the same server-assigned identity the version
+    // snapshot will freeze.
+    expect(fixture?.registry.listAttestations(rulebookId)[0]?.id).toBe(attestation.id)
+  })
+
   test('creates a draft with rulebook-level schema references in one call', async () => {
     const { app, token } = setup()
     const response = await app.request('/api/v1/rulebooks', {
