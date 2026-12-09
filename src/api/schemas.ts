@@ -13,6 +13,13 @@ import { MAX_ADMIN_PASSWORD_LENGTH, MAX_ADMIN_USERNAME_LENGTH } from '../auth'
 import { ISSUER_FIXTURE_KIND, ISSUER_FIXTURE_NEGATIVE_CATEGORIES } from '../fixtures/types'
 import { CREDENTIAL_SCHEMA_KINDS } from '../registry/types'
 import {
+  MAX_TRUST_LIST_SUGGESTION_LABEL_LENGTH,
+  MAX_TRUST_LIST_SUGGESTION_URL_LENGTH,
+  PUBLISHER_SUGGESTION_STATUSES,
+  TRUST_LIST_SUGGESTION_KINDS,
+  TRUST_LIST_SUGGESTION_SOURCES,
+} from '../suggestions'
+import {
   SUBSCRIPTION_STATES,
   WEBHOOK_DELIVERY_STATUSES,
   WEBHOOK_DELIVERY_TERMINAL_REASONS,
@@ -129,6 +136,31 @@ export const TRUST_AUTHORITY_SCHEMA = z.union([
     value: z.string().min(1),
   }),
 ])
+
+/**
+ * One editor suggestion (#165): a display label, the exact list URL, the list
+ * kind and its source. Publisher entries are a test source and a broken
+ * publication is a labelled fixture. A draft-derived row never carries rulebook
+ * or provider ownership metadata, so those members are optional and only ever
+ * present for a public published reference.
+ */
+export const trustListSuggestionSchema = z.object({
+  label: z.string().min(1).max(MAX_TRUST_LIST_SUGGESTION_LABEL_LENGTH),
+  url: z.string().min(1).max(MAX_TRUST_LIST_SUGGESTION_URL_LENGTH),
+  kind: z.enum(TRUST_LIST_SUGGESTION_KINDS),
+  source: z.enum(TRUST_LIST_SUGGESTION_SOURCES),
+  testSource: z.boolean(),
+  fixture: z.boolean(),
+  rulebookId: z.string().optional(),
+  rulebookName: z.string().optional(),
+})
+
+export const trustListSuggestionListResponseSchema = z.object({
+  data: z.array(trustListSuggestionSchema),
+  publisher: z.object({
+    status: z.enum(PUBLISHER_SUGGESTION_STATUSES),
+  }),
+})
 
 /**
  * The public provider representation used by the catalogue. Publication
@@ -1721,6 +1753,8 @@ export const OPENAPI_COMPONENTS = {
   SchemaReferenceListResponse: schemaReferenceListResponseSchema,
   HostedSchemaReference: hostedSchemaReferenceSchema,
   TrustAuthority: TRUST_AUTHORITY_SCHEMA,
+  TrustListSuggestion: trustListSuggestionSchema,
+  TrustListSuggestionListResponse: trustListSuggestionListResponseSchema,
   RulebookVersion: rulebookVersionSchema,
   RulebookVersionResponse: rulebookVersionResponseSchema,
   RulebookVersionListResponse: rulebookVersionListResponseSchema,
@@ -1822,6 +1856,10 @@ export type RulebookResource = z.infer<typeof rulebookSchema>
 export type AttestationResource = z.infer<typeof attestationSchema>
 export type AttestationDetailResource = z.infer<typeof attestationDetailSchema>
 export type TrustAuthorityResource = z.infer<typeof TRUST_AUTHORITY_SCHEMA>
+export type TrustListSuggestionResource = z.infer<typeof trustListSuggestionSchema>
+export type TrustListSuggestionListResponseResource = z.infer<
+  typeof trustListSuggestionListResponseSchema
+>
 export type SchemaReferenceResource = z.infer<typeof schemaReferenceSchema>
 export type HostedSchemaReferenceResource = z.infer<typeof hostedSchemaReferenceSchema>
 export type RulebookVersionResource = z.infer<typeof rulebookVersionSchema>

@@ -2,6 +2,7 @@ import { dirname, join, resolve } from 'node:path'
 
 import { parseCatalogSigningJwks, type CatalogSigningConfig } from './catalog/signing'
 import { parsePublicBaseUrl } from './public-urls'
+import { parsePublisherOrigin } from './suggestions/publisher'
 import { SANDBOX_TEMP_DIRECTORY_NAME, defaultSandboxTempBase } from './sandbox-temp'
 import { parseWebhookSigningKey } from './subscriptions/delivery'
 
@@ -54,6 +55,18 @@ export interface AppConfig {
    * configured. It is never generated at runtime and never returned by the API.
    */
   readonly subscriptionWebhookSigningKey: Buffer | null
+  /**
+   * Server-side Credimi Publisher origin used to seed Trusted List and LoTE
+   * suggestions (#165), or `null` when the deployment does not configure that
+   * test source. It is never derived from a request and provider-entered URLs
+   * are never fetched.
+   */
+  readonly trustListPublisherOrigin: string | null
+  /**
+   * Test-only opt-in that lets the local UAT fixture publisher run on a literal
+   * loopback plain-HTTP origin. Off in production.
+   */
+  readonly trustListPublisherAllowLoopbackHttp: boolean
 }
 
 export const DEFAULT_HOSTNAME = '127.0.0.1'
@@ -143,6 +156,10 @@ export function loadConfig(env: Record<string, string | undefined> = Bun.env): A
   }
 
   const publicBaseUrl = parsePublicBaseUrl(env.PUBLIC_BASE_URL)
+  const trustListPublisherAllowLoopbackHttp = booleanFlag(
+    env,
+    'TRUST_LIST_PUBLISHER_ALLOW_LOOPBACK_HTTP',
+  )
 
   return {
     hostname: hostname === '' ? DEFAULT_HOSTNAME : hostname,
@@ -178,5 +195,9 @@ export function loadConfig(env: Record<string, string | undefined> = Bun.env): A
     ),
     subscriptionsAllowLoopbackHttp: booleanFlag(env, 'SUBSCRIPTIONS_ALLOW_LOOPBACK_HTTP'),
     subscriptionWebhookSigningKey: parseWebhookSigningKey(env.SUBSCRIPTION_WEBHOOK_SIGNING_KEY),
+    trustListPublisherAllowLoopbackHttp,
+    trustListPublisherOrigin: parsePublisherOrigin(env.TRUST_LIST_PUBLISHER_ORIGIN, {
+      allowLoopbackHttp: trustListPublisherAllowLoopbackHttp,
+    }),
   }
 }

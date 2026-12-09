@@ -312,6 +312,38 @@ with the maintained `jose` library while keeping the supported bare OWF-profile
   a TS11 success. The public JWKS contains no provider identity, token, request header or
   personal data.
 
+### 2.6 Publisher catalog read for editor suggestions
+
+Issue #165 reads the Credimi Publisher catalog to seed editor Trusted List and LoTE
+suggestions. The destination is operator configuration, not caller input, and the read is a
+bounded metadata lookup, never an artifact fetch.
+
+- **Configured origin only.** `TRUST_LIST_PUBLISHER_ORIGIN` is validated at startup as a
+  credential-free, path-free origin. It must use `https`; plain `http` is accepted only for a
+  literal loopback host with the test-only `TRUST_LIST_PUBLISHER_ALLOW_LOOPBACK_HTTP` opt-in
+  used by the disposable local UAT fixture. Request headers and provider-entered URLs never
+  select a destination.
+- **Fixed metadata endpoints.** The client constructs only
+  `GET /api/v1/lists`, `GET /api/v1/lists/{listKey}` and
+  `GET /api/v1/lists/{listKey}/versions/{sequence}/manifest`. A summary `listKey` must match a
+  bounded path-segment pattern before use, so a hostile catalog value cannot escape the
+  configured origin's path. Redirects are rejected, never followed.
+- **Bounded transfer and fan-out.** Each response is capped at 256 KiB under a 2 s
+  per-request timeout and one 4 s total deadline; at most 24 keys are read with concurrency 6,
+  and a successful catalog is cached for 5 s (a failed read for 5 s) so editor typing does not
+  become an upstream call per keystroke. The client shares one in-flight refresh between
+  concurrent requests.
+- **Untrusted catalog data.** Catalog JSON is parsed defensively; unsupported pilot profiles,
+  mixed families, missing details or manifests and unknown fields are skipped. A slow,
+  unavailable, oversized or malformed catalog leaves local AttestBook suggestions available
+  and is reported as `publisher.status: unavailable`; `testSource: true` and the documented
+  manifest fixture metadata (`fixture.fixtureMode`) mark publisher data as a test source that
+  establishes no signer trust.
+- **No caller URL is fetched.** Stored trust-authority values and the caller's query string
+  are never used as a network destination. The route is authenticated, cookie-authenticated
+  reads are same-origin checked, and the response is `Cache-Control: no-store` because it may
+  contain the caller's own unpublished draft references.
+
 ## 3. Authorization and provider ownership
 
 Every mutation loads the stored resource and requires
@@ -338,8 +370,9 @@ The following rules implement that model:
   digest, publication-export, export-manifest and capture-explorer reads need no token,
   including working drafts, by design. The read-shaped routes that require authentication are
   the import preview and issuer discovery (both perform a bounded outbound fetch under the
-  untrusted-input controls) and capture correlation (it overwrites the correlation every
-  reader sees).
+  untrusted-input controls), capture correlation (it overwrites the correlation every reader
+  sees) and the editor Trusted List and LoTE suggestions (it reads the caller's own drafts and
+  performs the bounded Publisher metadata read).
 - **Provider administration.** Provider creation, token issuance for a provider without a
   token and audit inspection are operator actions. No HTTP route exposes
   `provisionProvider`.

@@ -10,6 +10,7 @@ import { applyMigrations } from './db/migrations'
 import { IssuerFixtureGenerator } from './fixtures'
 import { Registry } from './registry'
 import { SubscriptionService, WebhookOutboxDispatcher } from './subscriptions'
+import { PublisherCatalogSource, TrustListSuggestionService } from './suggestions'
 import { CredentialValidator, RulebookSnapshotCache } from './validation'
 
 /** Vite writes the built web UI here; `bun run build` produces it. */
@@ -74,6 +75,22 @@ const subscriptions = new SubscriptionService({
   allowLoopbackHttp: config.subscriptionsAllowLoopbackHttp,
   webhookSigningKey: config.subscriptionWebhookSigningKey,
 })
+// Trusted List and LoTE suggestions always serve local references. The
+// Credimi Publisher catalog is an optional, operator-configured test source; a
+// missing origin keeps the endpoint local-only instead of failing startup.
+const trustListPublisher =
+  config.trustListPublisherOrigin === null
+    ? undefined
+    : new PublisherCatalogSource({ origin: config.trustListPublisherOrigin })
+const trustListSuggestions = new TrustListSuggestionService({
+  registry,
+  ...(trustListPublisher === undefined ? {} : { publisher: trustListPublisher }),
+})
+if (config.trustListPublisherOrigin === null) {
+  console.warn(
+    'TRUST_LIST_PUBLISHER_ORIGIN is not set: Trusted List and LoTE suggestions use local AttestBook references only',
+  )
+}
 // Administrator login is optional: a missing or invalid group leaves it
 // unavailable without stopping the public API or provider bearer writes.
 const adminLoginConfig = loadAdminLoginConfig()
@@ -124,6 +141,7 @@ const app = createApp({
   webhookOutbox,
   adminAuth,
   catalogSigning,
+  trustListSuggestions,
   publicBaseUrl: config.publicBaseUrl,
   ...(existsSync(UI_DIST_PATH) ? { uiRoot: UI_DIST_PATH } : {}),
 })

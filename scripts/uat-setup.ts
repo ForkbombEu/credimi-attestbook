@@ -49,6 +49,15 @@ const UAT_WRITER_BEARER_TOKEN = 'att_uat_writer_disposable_test_token_only'
 const UAT_WRITER_TOKEN_LABEL = 'uat-writer-fixed-test-token'
 
 /**
+ * Disposable Trusted List and LoTE references seeded for the suggestion UAT
+ * (#165). They are test data only, never fetched by the application: the
+ * suggestion feature treats every stored authority as a reference.
+ */
+const UAT_PUBLIC_LIST_URL = 'https://uat.example.org/lists/eaa-trusted-list.xml'
+const UAT_PUBLIC_LOTE_URL = 'https://uat.example.org/lists/eaa-lote.jades'
+const UAT_HIDDEN_DRAFT_URL = 'https://uat.example.org/lists/eaa-hidden-draft.jades'
+
+/**
  * Disposable local origin used to build the permanent hosted-schema URL of the
  * seeded document (#98). It is a loopback origin, so the configuration allows
  * plain http for this sandbox only; production deployments configure their
@@ -199,6 +208,51 @@ try {
   })
   registry.publishRulebookVersion(writer.actor, preFeatureRulebook.id, '1.0')
 
+  // Seed the local side of the Trusted List and LoTE suggestion UAT (#165): a
+  // public published rulebook with both list kinds, owned by the administrator
+  // provider, and an unpublished draft owned by the independent writer provider.
+  // A session signed in as the administrator must never see the writer's draft.
+  const suggestionRulebook = registry.createRulebook(administrator.actor, {
+    name: 'UAT EAA Trust Rulebook',
+    description: 'Disposable published rulebook with Trusted List and LoTE references',
+    applicableSpec: 'ts11@1.0.1',
+    attestations: [
+      {
+        name: 'EAA',
+        attestationLoS: 'iso_18045_high',
+        bindingType: 'key',
+        supportedFormats: ['dc+sd-jwt'],
+        trustedAuthorities: [
+          { frameworkType: 'etsi_tl', value: UAT_PUBLIC_LIST_URL, isLOTE: false },
+          { frameworkType: 'etsi_tl', value: UAT_PUBLIC_LOTE_URL, isLOTE: true },
+        ],
+      },
+    ],
+  })
+  const suggestionVersion = registry.createRulebookVersion(
+    administrator.actor,
+    suggestionRulebook.id,
+    { version: '1.0' },
+  )
+  registry.publishRulebookVersion(administrator.actor, suggestionRulebook.id, '1.0')
+
+  const hiddenDraftRulebook = registry.createRulebook(writer.actor, {
+    name: 'UAT EAA Hidden Draft',
+    description: 'Disposable unpublished draft that another provider must not see',
+    applicableSpec: 'ts11@1.0.1',
+    attestations: [
+      {
+        name: 'Hidden EAA Draft',
+        attestationLoS: 'iso_18045_high',
+        bindingType: 'key',
+        supportedFormats: ['dc+sd-jwt'],
+        trustedAuthorities: [
+          { frameworkType: 'etsi_tl', value: UAT_HIDDEN_DRAFT_URL, isLOTE: true },
+        ],
+      },
+    ],
+  })
+
   const passwordHash = await Bun.password.hash(UAT_ADMIN_PASSWORD, { algorithm: 'argon2id' })
   const environment: readonly (readonly [string, string])[] = [
     ['DATABASE_PATH', databasePath],
@@ -250,6 +304,21 @@ try {
           version: preFeatureVersion.version,
           attestationType: preFeatureAttestation.name,
           format: 'dc+sd-jwt',
+        },
+        trustListSuggestions: {
+          publishedRulebook: {
+            rulebookId: suggestionRulebook.id,
+            rulebookName: suggestionRulebook.name,
+            version: suggestionVersion.version,
+            attestationType: 'EAA',
+            trustedListUrl: UAT_PUBLIC_LIST_URL,
+            loteUrl: UAT_PUBLIC_LOTE_URL,
+          },
+          hiddenDraft: {
+            rulebookId: hiddenDraftRulebook.id,
+            providerId: writer.provider.id,
+            loteUrl: UAT_HIDDEN_DRAFT_URL,
+          },
         },
       },
       null,

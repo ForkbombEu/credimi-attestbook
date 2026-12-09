@@ -123,7 +123,7 @@ function auditCount(registryFixture: RegistryFixture): number {
 }
 
 describe('write operation security surface', () => {
-  test('the protected operation set is exactly the write and outbound-fetch surface', () => {
+  test('the protected operation set is exactly the write, outbound-fetch and editor-suggestion surface', () => {
     const protectedOperations = API_ROUTES.filter((route) => route.security)
       .map((route) => route.operationId)
       .sort()
@@ -137,6 +137,7 @@ describe('write operation security surface', () => {
       'refreshRulebookVersion',
       'registerSchemaDocument',
       'replaceRulebookDraft',
+      'suggestTrustLists',
       'validateCapture',
     ])
 

@@ -427,24 +427,26 @@ also exercises the schema sandbox's private temporary directory.
 
 ## Configuration
 
-| Variable                            | Default             | Meaning                                                                                                                                                                                       |
-| ----------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PORT`                              | `3000`              | Listener port; an integer between 1 and 65535                                                                                                                                                 |
-| `HOST`                              | `127.0.0.1`         | Listener hostname or address                                                                                                                                                                  |
-| `DATABASE_PATH`                     | `attestbook.sqlite` | SQLite file opened at startup; `:memory:` is accepted for local use                                                                                                                           |
-| `PUBLIC_BASE_URL`                   | unset               | Trusted public origin for permanent hosted-schema URLs (see below)                                                                                                                            |
-| `SCHEMA_SANDBOX_TIMEOUT_MS`         | `2000`              | Hard wall-clock limit for one schema-evaluation child                                                                                                                                         |
-| `SCHEMA_SANDBOX_MAX_RSS_MB`         | `256`               | RSS limit for one schema-evaluation child                                                                                                                                                     |
-| `SCHEMA_SANDBOX_CONCURRENCY`        | `2`                 | Maximum concurrent schema-evaluation children                                                                                                                                                 |
-| `SANDBOX_TEMP_DIR`                  | database directory  | Base for each child's private scratch directory; used as-is                                                                                                                                   |
-| `VALIDATION_CACHE_MAX_ENTRIES`      | `64`                | Maximum parsed immutable rulebook snapshots cached in-process                                                                                                                                 |
-| `VALIDATION_CACHE_MAX_MB`           | `16`                | Maximum snapshot bytes cached in-process                                                                                                                                                      |
-| `ADMIN_USERNAME`                    | unset               | Browser administrator username; the group is all-or-nothing                                                                                                                                   |
-| `ADMIN_PASSWORD_HASH`               | unset               | Argon2id PHC hash of the administrator password, never plaintext                                                                                                                              |
-| `ADMIN_PROVIDER_ID`                 | unset               | Identifier of an existing provider the administrator is bound to                                                                                                                              |
-| `SUBSCRIPTIONS_ALLOW_LOOPBACK_HTTP` | unset               | Test-only: allow a literal loopback `http` webhook callback for local UAT; never enable in production                                                                                         |
-| `SUBSCRIPTION_WEBHOOK_SIGNING_KEY`  | unset               | Unpadded base64url deployment key (at least 32 bytes) used to derive per-subscription webhook secrets and sign publication notifications; unset disables delivery, malformed fails at startup |
-| `CATALOG_SIGNING_JWKS`              | unset               | RFC 7517 JWK Set with exactly one EC P-256 private signing key and optional public rotation keys; unset disables TS11 catalogue signing and key publication, malformed fails at startup       |
+| Variable                                   | Default             | Meaning                                                                                                                                                                                       |
+| ------------------------------------------ | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PORT`                                     | `3000`              | Listener port; an integer between 1 and 65535                                                                                                                                                 |
+| `HOST`                                     | `127.0.0.1`         | Listener hostname or address                                                                                                                                                                  |
+| `DATABASE_PATH`                            | `attestbook.sqlite` | SQLite file opened at startup; `:memory:` is accepted for local use                                                                                                                           |
+| `PUBLIC_BASE_URL`                          | unset               | Trusted public origin for permanent hosted-schema URLs (see below)                                                                                                                            |
+| `SCHEMA_SANDBOX_TIMEOUT_MS`                | `2000`              | Hard wall-clock limit for one schema-evaluation child                                                                                                                                         |
+| `SCHEMA_SANDBOX_MAX_RSS_MB`                | `256`               | RSS limit for one schema-evaluation child                                                                                                                                                     |
+| `SCHEMA_SANDBOX_CONCURRENCY`               | `2`                 | Maximum concurrent schema-evaluation children                                                                                                                                                 |
+| `SANDBOX_TEMP_DIR`                         | database directory  | Base for each child's private scratch directory; used as-is                                                                                                                                   |
+| `VALIDATION_CACHE_MAX_ENTRIES`             | `64`                | Maximum parsed immutable rulebook snapshots cached in-process                                                                                                                                 |
+| `VALIDATION_CACHE_MAX_MB`                  | `16`                | Maximum snapshot bytes cached in-process                                                                                                                                                      |
+| `ADMIN_USERNAME`                           | unset               | Browser administrator username; the group is all-or-nothing                                                                                                                                   |
+| `ADMIN_PASSWORD_HASH`                      | unset               | Argon2id PHC hash of the administrator password, never plaintext                                                                                                                              |
+| `ADMIN_PROVIDER_ID`                        | unset               | Identifier of an existing provider the administrator is bound to                                                                                                                              |
+| `SUBSCRIPTIONS_ALLOW_LOOPBACK_HTTP`        | unset               | Test-only: allow a literal loopback `http` webhook callback for local UAT; never enable in production                                                                                         |
+| `SUBSCRIPTION_WEBHOOK_SIGNING_KEY`         | unset               | Unpadded base64url deployment key (at least 32 bytes) used to derive per-subscription webhook secrets and sign publication notifications; unset disables delivery, malformed fails at startup |
+| `CATALOG_SIGNING_JWKS`                     | unset               | RFC 7517 JWK Set with exactly one EC P-256 private signing key and optional public rotation keys; unset disables TS11 catalogue signing and key publication, malformed fails at startup       |
+| `TRUST_LIST_PUBLISHER_ORIGIN`              | unset               | Server-side Credimi Publisher origin that seeds Trusted List and LoTE editor suggestions; unset keeps the endpoint local-only, malformed fails at startup                                     |
+| `TRUST_LIST_PUBLISHER_ALLOW_LOOPBACK_HTTP` | unset               | Test-only: allow a literal loopback `http` Publisher origin for the local UAT fixture; never enable in production                                                                             |
 
 `SUBSCRIPTION_WEBHOOK_SIGNING_KEY` is an unpadded base64url deployment key of at least 32 bytes.
 It derives every subscription's webhook verification secret and signs publication
@@ -700,6 +702,50 @@ SQLite database, waits for `/health` to become ready and answers `200` with the 
 id. The application stays on its normal port (`3000` by default) and the supervisor forwards
 its output. This supervisor is test tooling only: it lives under `scripts/`, is not part of
 the production image or server, and both it and the application bind loopback.
+
+The UAT start command also runs a disposable Credimi Publisher fixture on
+`http://127.0.0.1:3011` and configures `TRUST_LIST_PUBLISHER_ORIGIN` to it, so a local UAT can
+exercise the editor suggestion endpoint without the live service. The fixture serves
+disposable metadata only and reproduces the observed contract: every summary reports
+`versionCount: 0` and `latestSequenceNumber: null`, while the detail lists one published
+version. It exposes these entries:
+
+- `uat_fixture_xml_tl` — `UAT Fixture XML Trusted List`, TS 119 612, signed
+  `.../lists/uat_fixture_xml_tl/latest/trusted-list.xml`;
+- `uat_fixture_json_lote` — `UAT Fixture JSON LoTE`, TS 119 602, signed
+  `.../lists/uat_fixture_json_lote/latest/lote.jades`;
+- `uat_fixture_broken_tl` — `UAT Broken Fixture Trusted List (test fixture)`, an intentionally
+  broken publication reported as `fixture: true` and sorted behind regular matches.
+
+A UAT that needs the Publisher to be unreachable can toggle the fixture without process
+control:
+
+```bash
+curl --fail --request POST http://127.0.0.1:3011/__control/offline
+curl --fail --request POST http://127.0.0.1:3011/__control/online
+```
+
+Wait at least five seconds after taking the fixture offline (the suggestion client keeps a
+short catalog cache) or restart the application before requesting suggestions. The suggestion
+endpoint stays local-only with `TRUST_LIST_PUBLISHER_ORIGIN` unset and keeps
+returning local suggestions when the fixture answers `503` or is unreachable. The fixture
+listens on loopback only, its data is disposable and it is never part of the production image.
+
+The UAT setup also seeds local suggestion references:
+
+- a published rulebook **`UAT EAA Trust Rulebook`** (version `1.0`, attestation type `EAA`)
+  owned by the administrator provider, with a TS 119 612 reference
+  `https://uat.example.org/lists/eaa-trusted-list.xml` and a TS 119 602 reference
+  `https://uat.example.org/lists/eaa-lote.jades`;
+- an unpublished draft **`UAT EAA Hidden Draft`** owned by the independent writer provider,
+  whose TS 119 602 reference `https://uat.example.org/lists/eaa-hidden-draft.jades` must never
+  appear to a caller signed in as the administrator.
+
+The exact ids and URLs are also written to `dist/uat/fixtures.json` under
+`trustListSuggestions` for a client that can read the sandbox filesystem. A search for
+`uat` returns the publisher XML and LoTE entries and the published AttestBook reference; the
+writer-owned hidden draft never appears to an administrator session. Provider-entered URLs are
+references only: the suggestion endpoint never fetches them.
 
 A live browser session authorizes the same protected write routes as a provider bearer token
 (issue #89): both resolve to the same provider actor, ownership and audit attribution are
