@@ -2,8 +2,9 @@
 # exposes a test-only restart control at `POST http://127.0.0.1:3001/restart`
 # so a scenario can observe restart persistence against the same database.
 # `uat:setup` also seeds a published snapshot named "UAT Pre-Feature Snapshot
-# Rulebook" whose frozen bytes predate the `trustedAuthorities` member, so a
-# local UAT can start its next version and observe the legacy-compatible empty
+# Rulebook" (owned by the writer provider) whose frozen bytes predate the
+# `trustedAuthorities` member, so a local UAT can start its next version with
+# the fixed writer bearer token and observe the legacy-compatible empty
 # collection. It also sets SUBSCRIPTIONS_ALLOW_LOOPBACK_HTTP=1, so a webhook
 # subscription may use a disposable `http://127.0.0.1:<port>/...` callback for the
 # verification handshake and the signed publication delivery documented in
@@ -11,13 +12,14 @@
 # SUBSCRIPTION_WEBHOOK_SIGNING_KEY in dist/uat/admin.env, and registration
 # returns the derived per-subscription webhook secret exactly once.
 #
-# UAT evidence checker: for every artifact, use one command of the form
-#   curl -sS -i http://127.0.0.1:3000/api/v1/rulebooks/<literal-id>/draft | tee artifacts/<name>.txt
-# with the literal resource URL (not a shell variable) and no -D/-o header/body
-# split. The capture command must be a single physical line: do not use
-# backslash line continuations; put a request body in a file with a separate
-# command first. A multi-line or variable-based capture is not attributed to
-# the app.
+# UAT evidence checker: a capture command must start with `curl`, contain no
+# shell assignment or variable, and be a single physical line, for example:
+#   curl -sS -i -H 'Authorization: Bearer att_uat_writer_disposable_test_token_only' http://127.0.0.1:3000/api/v1/rulebooks/<literal-id>/draft | tee artifacts/<name>.txt
+# Do not use -D/-o header/body splits or backslash line continuations. Put
+# request-body heredocs, `csrf=...` and `id=...` extraction in separate
+# commands. The fixed writer bearer token can create a draft and open the
+# writer-owned pre-feature fixture's next version, so no session-cookie/CSRF
+# variable is needed for evidence requests.
 version: 1
 default_environment: local
 environments:

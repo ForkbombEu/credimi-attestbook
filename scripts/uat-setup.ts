@@ -167,9 +167,10 @@ try {
 
   // Seed a published snapshot that has the pre-#163 shape: one attestation
   // type and no `trustedAuthorities` member in its frozen bytes. It is owned by
-  // the administrator provider so a local UAT can open its next version with
-  // the administrator session and observe the legacy-compatible empty set.
-  const preFeatureRulebook = registry.createRulebook(administrator.actor, {
+  // the writer provider so a local UAT can open its next version with the fixed
+  // writer bearer token and observe the legacy-compatible empty set without a
+  // session-cookie/CSRF exchange in every evidence command.
+  const preFeatureRulebook = registry.createRulebook(writer.actor, {
     name: 'UAT Pre-Feature Snapshot Rulebook',
     description: 'Disposable published snapshot without trust-authority declarations',
     applicableSpec: 'ts11@1.0.1',
@@ -188,15 +189,15 @@ try {
   if (preFeatureAttestation === undefined) {
     throw new Error('UAT setup failed to create the pre-feature attestation type')
   }
-  registry.addSchemaReference(administrator.actor, preFeatureRulebook.id, {
+  registry.addSchemaReference(writer.actor, preFeatureRulebook.id, {
     formatIdentifier: 'dc+sd-jwt',
     uri: 'https://issuer.example.org/schemas/uat-pre-feature',
     attestationId: preFeatureAttestation.id,
   })
-  const preFeatureVersion = registry.createRulebookVersion(administrator.actor, preFeatureRulebook.id, {
+  const preFeatureVersion = registry.createRulebookVersion(writer.actor, preFeatureRulebook.id, {
     version: '1.0',
   })
-  registry.publishRulebookVersion(administrator.actor, preFeatureRulebook.id, '1.0')
+  registry.publishRulebookVersion(writer.actor, preFeatureRulebook.id, '1.0')
 
   const passwordHash = await Bun.password.hash(UAT_ADMIN_PASSWORD, { algorithm: 'argon2id' })
   const environment: readonly (readonly [string, string])[] = [
