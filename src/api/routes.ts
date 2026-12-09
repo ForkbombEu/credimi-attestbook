@@ -1949,7 +1949,13 @@ function parseDraftContentInput(body: unknown): ReplaceDraftContentInput {
     input.attestations = attestations.map((value, index) => {
       const attestation = requireRecord(value, `attestations[${index}]`)
       const projected: Record<string, unknown> = {}
-      for (const field of ['name', 'attestationLoS', 'bindingType', 'supportedFormats'] as const) {
+      for (const field of [
+        'id',
+        'name',
+        'attestationLoS',
+        'bindingType',
+        'supportedFormats',
+      ] as const) {
         if (attestation[field] !== undefined) {
           projected[field] = attestation[field]
         }
@@ -2392,6 +2398,25 @@ function credentialSchemaResolver(
     }
     cache.set(uri, resolution)
     return resolution
+  }
+}
+
+/**
+ * Authoring readiness for a snapshot that predates the frozen schema identity
+ * may resolve a legacy type through the current working copy; the public
+ * catalogue itself never reads it (#168). Only an unambiguous name match is
+ * used.
+ */
+function legacySchemaIdResolver(
+  registry: Registry,
+  rulebookId: string,
+): (attestationName: string) => string | null {
+  return (attestationName) => {
+    const matches = registry
+      .listAttestations(rulebookId)
+      .filter((attestation) => attestation.name === attestationName)
+    const match = matches.length === 1 ? matches[0] : undefined
+    return match?.id ?? null
   }
 }
 
@@ -2867,6 +2892,8 @@ function publishRulebookVersionHandler(dependencies: ApiDependencies): ApiHandle
       currentBytes: candidate.currentBytes,
       document: parseRulebookVersionDocument(candidate.content.bytes),
       resolveCredentialSchema: credentialSchemaResolver(dependencies, registry),
+      publicBaseUrl: dependencies.publicBaseUrl ?? null,
+      legacySchemaId: legacySchemaIdResolver(registry, rulebookId),
     })
     const credentialTypes = readiness.checks.find((check) => check.id === 'credential_types')
     if (credentialTypes?.status === 'fail') {
@@ -2954,6 +2981,8 @@ function getRulebookPublicationReadinessHandler(dependencies: ApiDependencies): 
       currentBytes,
       document: parseRulebookVersionDocument(content.bytes),
       resolveCredentialSchema: credentialSchemaResolver(dependencies, registry),
+      publicBaseUrl: dependencies.publicBaseUrl ?? null,
+      legacySchemaId: legacySchemaIdResolver(registry, rulebookId),
     })
     return context.json({ data: toPublicationReadinessResource(content.version, readiness) }, 200)
   }

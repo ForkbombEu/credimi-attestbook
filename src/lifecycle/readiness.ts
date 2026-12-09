@@ -18,6 +18,7 @@
 // Remote schema documents, issuer trust, signing and interoperability are not
 // verified here; they are listed as explicit limitations instead.
 
+import { projectRulebookVersion } from '../catalog/projection'
 import { validateDraftContent } from '../editor'
 import { sha256Hex } from '../registry/digest'
 import { isRulebookTransitionAllowed } from '../registry/transitions'
@@ -42,6 +43,7 @@ export const PUBLICATION_READINESS_CHECK_IDS = [
   'content_valid',
   'standards_profile',
   'attestation_types',
+  'schema_meta_projection',
   'credential_types',
 ] as const
 export type PublicationReadinessCheckId = (typeof PUBLICATION_READINESS_CHECK_IDS)[number]
@@ -71,6 +73,17 @@ export interface PublicationReadinessInput {
   readonly document: RulebookVersionDocument
   /** Resolves a canonical hosted schema reference to its stored document. */
   readonly resolveCredentialSchema: CredentialSchemaResolver
+  /**
+   * Trusted public origin used only to compose a hosted rulebook-view URI when
+   * the snapshot has no source URL (#168). `undefined` behaves like `null`.
+   */
+  readonly publicBaseUrl?: string | null
+  /**
+   * Durable schema identity of a legacy attestation, when the snapshot predates
+   * the frozen `schemaId` member. Authoring readiness may resolve it from the
+   * current working copy; the public catalogue never does.
+   */
+  readonly legacySchemaId?: (attestationName: string) => string | null
 }
 
 const BASE_LIMITATIONS: readonly string[] = [
@@ -201,6 +214,44 @@ export function assessPublicationReadiness(input: PublicationReadinessInput): Pu
           'A publishable rulebook must define at least one attestation type.',
         ),
   )
+
+  if (document.attestations.length === 0) {
+    checks.push(
+      check(
+        'schema_meta_projection',
+        'not_applicable',
+        'No attestation type exists to project into the public TS11 catalogue.',
+      ),
+    )
+  } else {
+    const projection = projectRulebookVersion({
+      version,
+      document,
+      publicBaseUrl: input.publicBaseUrl ?? null,
+      legacySchemaId: input.legacySchemaId ?? (() => null),
+    })
+    const projected = projection.entries.length
+    const total = document.attestations.length
+    const reasons = projection.issues
+      .slice(0, 3)
+      .map((issue) => `${issue.attestationName ?? issue.path ?? issue.code}: ${issue.message}`)
+      .join(' ')
+    const more = projection.issues.length > 3 ? ' …' : ''
+    checks.push(
+      projection.issues.length === 0 && projected === total
+        ? check(
+            'schema_meta_projection',
+            'pass',
+            `All ${String(total)} attestation type(s) can be projected into the public TS11 catalogue.`,
+          )
+        : check(
+            'schema_meta_projection',
+            'warn',
+            `${String(projected)} of ${String(total)} attestation type(s) can be projected into the public TS11 catalogue; ${String(projection.issues.length)} diagnostic(s) leave the rest out. ${reasons}${more}`.trim(),
+          ),
+    )
+  }
+
   const credentialTypes = assessCredentialTypes(document, input.resolveCredentialSchema)
   checks.push(check('credential_types', credentialTypes.status, credentialTypes.message))
 

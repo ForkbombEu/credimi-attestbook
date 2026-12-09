@@ -25,6 +25,7 @@ function snapshot(overrides: Partial<RulebookVersionDocument> = {}): RulebookVer
     attestations: [
       {
         name: 'Person Identification Data',
+        schemaId: '6f0e2c1a-3b7d-4c8e-9f10-123456789abc',
         attestationLoS: 'iso_18045_high',
         bindingType: 'key',
         supportedFormats: ['dc+sd-jwt'],
@@ -99,6 +100,7 @@ describe('publication readiness', () => {
       'pass',
       'pass',
       'pass',
+      'pass',
       'warn',
     ])
     expect(statusOf(result, 'credential_types')).toBe('warn')
@@ -110,6 +112,7 @@ describe('publication readiness', () => {
       'content_valid',
       'standards_profile',
       'attestation_types',
+      'schema_meta_projection',
       'credential_types',
     ])
     expect(result.limitations.length).toBeGreaterThan(0)

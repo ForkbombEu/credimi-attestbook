@@ -422,6 +422,38 @@ describe('hosted and external schema provenance', () => {
     ).toBeGreaterThan(0)
   })
 
+  test('opens the frozen version requested by the public rulebook link', async () => {
+    window.history.replaceState({}, '', '/rulebooks/rulebook-pid?version=1.0')
+    try {
+      renderDetail(
+        createFakeApi({
+          ...dataset,
+          versionSchemaReferences: {
+            'rulebook-pid:1.0': {
+              version: '1.0',
+              contentDigest: 'a'.repeat(64),
+              status: 'published',
+              publishedAt: '2026-02-03T10:00:00.000Z',
+              attestations: [
+                {
+                  name: 'Person Identification Data',
+                  schemaReferences: [],
+                },
+              ],
+              schemaReferences: [],
+            },
+          },
+        }),
+      )
+
+      // The catalogue's version-bound rulebook URI selects this exact version;
+      // its frozen references panel opens without another click.
+      expect(await screen.findByText('Schema references in version 1.0')).toBeInTheDocument()
+    } finally {
+      window.history.replaceState({}, '', '/')
+    }
+  })
+
   test('reports a failed version inspection and retries it', async () => {
     const user = userEvent.setup()
     const api = createFakeApi(dataset)

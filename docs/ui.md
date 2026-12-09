@@ -119,6 +119,9 @@ Implemented by these slices:
   - **Inspect references** on each version reads the exact frozen snapshot and shows its
     schema references grouped by attestation type plus rulebook-level references, with the
     same hosted/external download behaviour, the version label and the pinned content digest;
+  - a `?version=<label>` query (the public TS11 catalogue's version-bound rulebook link)
+    opens that exact frozen version's references panel automatically; an unknown label
+    leaves the ordinary version history unchanged;
 - loading, error (with retry), empty and not-found states, including section-level
   degradation when a related read fails;
 - accessible markup (landmarks, table semantics, labelled controls, live status,
@@ -1401,3 +1404,21 @@ The catalog and detail slices' captures remain in the same directory
   requires rebuilding the UI. The guide cards and article sidebar both derive from that
   registry, but the standalone `/docs` header is part of its own Vite entry, so a future
   top-level navigation change must update it there as well as in the shared `SiteHeader`.
+
+### Version-bound rulebook view evidence (#168)
+
+The public TS11 catalogue links the human-readable rulebook view of the exact frozen
+version it projected (`/rulebooks/{id}?version={label}`). The detail page opens that
+version's frozen schema references when the query is present. The captures below use the
+seeded end-to-end server and the same PID Rulebook fixture (versions `1.0` published and
+`1.1` draft) at 1280×1200, light theme. The baseline is `origin/main` before this change,
+which ignores the `version` query; the after capture is this change:
+
+| Scenario | Before | After |
+| --- | --- | --- |
+| `/rulebooks/{id}?version=1.0` | `schema-catalog/rulebook-version-before.png` | `schema-catalog/rulebook-version-after.png` |
+
+In the baseline the page shows the version history with every references panel closed. In
+the changed revision the exact `1.0` panel opens automatically and its button reads
+**Hide references**. An unknown `version` label leaves the ordinary version history
+unchanged.

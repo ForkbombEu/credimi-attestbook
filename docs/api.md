@@ -96,7 +96,9 @@ Deliberately **not** in this slice:
 
 - the TS11 catalogue **data** routes (`GET /schemas`, `GET /schemas/{schemaId}`, `PUT`,
   `DELETE`). Issue #169 implements only the response-signing module and the verification-key
-  endpoint; the signed list/detail reads are a later slice
+  endpoint; issue #168 provides the published `SchemaMeta` read model
+  (`src/catalog/projection.ts`, documented in `docs/registry.md` §6.10), and the signed
+  list/detail reads are a later slice
   ([issue #170](https://github.com/ForkbombEu/credimi-attestbook/issues/170)) and the write
   methods remain separate work;
 - capture validation and validation-result persistence; no route pretends to offer them;
@@ -138,7 +140,7 @@ wired answers `503` with a typed code instead of a placeholder success response.
   endpoints and new optional request members are allowed. Removing or renaming a field,
   changing a type or status, or making an optional request member required is a breaking
   change and requires `/api/v2`.
-- The OpenAPI document's `info.version` tracks the contract document (currently `1.19.0`,
+- The OpenAPI document's `info.version` tracks the contract document (currently `1.20.0`,
   additive after the lifecycle and comparison operations added by #41, the publication
   export operations added by #42, issuer discovery added by #43, issuer fixture generation
   added by #44, the mock-backed capture explorer added by #48, the optional pinned
@@ -150,8 +152,9 @@ wired answers `503` with a typed code instead of a placeholder success response.
   event feed added by #116, anonymous webhook subscription registration and management
   added by #117, the callback verification and activation handshake added by #118, the
   durable delivery outbox, retries and delivery-status view added by #120, the
-  per-attestation trust-authority authoring contract added by #163, and the TS11 catalogue
-  verification-key endpoint and response-signing module added by #169); it is separate
+  per-attestation trust-authority authoring contract added by #163, the TS11 catalogue
+  verification-key endpoint and response-signing module added by #169, and the stable
+  draft attestation `id` round-trip added by #168); it is separate
   from the package version reported by `/health`.
 - Clients must tolerate unknown response fields. Unknown request members are ignored by the
   handlers except where the API deliberately projects a whitelist (internal registry
@@ -188,7 +191,7 @@ in Phase 1.
 | `GET` | `/api/v1/rulebooks/{rulebookId}/events` | no | `200` | Public, unauthenticated feed of durable `rulebook.published` events in ascending publication order. Query parameters: `limit` (default 50, max 100) and the opaque `cursor` from a previous page. Each event pins the exact version label and snapshot digest. |
 | `POST` | `/api/v1/rulebooks/{rulebookId}/versions` | yes | `201` + `Location` | Freeze the current working copy as a new draft version. |
 | `GET` | `/api/v1/rulebooks/{rulebookId}/versions/{version}` | no | `200` | One version record and its content digest. |
-| `GET` | `/api/v1/rulebooks/{rulebookId}/versions/{version}/content` | no | `200` | The exact snapshot bytes; `Content-Digest` and `ETag` carry the SHA-256. A frozen attestation type carries its `trustedAuthorities` when its set was non-empty, and the member is absent for an empty or pre-feature set. |
+| `GET` | `/api/v1/rulebooks/{rulebookId}/versions/{version}/content` | no | `200` | The exact snapshot bytes; `Content-Digest` and `ETag` carry the SHA-256. A frozen attestation type carries its stable `schemaId` and its `trustedAuthorities` when its set was non-empty; the authorities member is absent for an empty or pre-feature set, and a pre-feature snapshot has no `schemaId` (the catalogue resolves it through the durable legacy mapping). |
 | `GET` | `/api/v1/rulebooks/{rulebookId}/versions/{version}/schema-references` | no | `200` | Schema references frozen in the exact version snapshot, grouped by attestation type plus rulebook-level references. A reference whose exact URI is a stored AttestBook document carries its hosted media type, SHA-256 digest, SRI pin and permanent URL; every other value is reported as external. The snapshot bytes are never rewritten. |
 | `POST` | `/api/v1/rulebooks/{rulebookId}/versions/{version}/publish` | yes | `200` | Publish the owning provider's draft version. Answers `409 conflict` without changing state when the `credential_types` readiness check fails; `409 immutable` for a historical version. |
 | `POST` | `/api/v1/rulebooks/{rulebookId}/versions/{version}/refresh` | yes | `200` | Re-snapshot a draft version from the current working copy; an unchanged snapshot is a no-op and published/historical versions answer `409 immutable`. |
@@ -267,6 +270,7 @@ snapshot and not on a TS11/OWF wire document:
   "publicationStatus": "draft",
   "attestations": [
     {
+      "id": "6f0e2c1a-3b7d-4c8e-9f10-123456789abc",
       "name": "Person Identification Data",
       "attestationLoS": "iso_18045_high",
       "bindingType": "key",
@@ -305,10 +309,17 @@ snapshot and not on a TS11/OWF wire document:
 rulebook metadata, attestation types with their trust-authority declarations, and both
 per-attestation and rulebook-level schema references. Internal provenance, metadata, the
 import identity and publication state are not accepted from the caller; a whitelist
-projection strips them first. An attestation matched by name and a reference matched by
-attestation, `formatIdentifier` and `uri` keep their registry-internal metadata and identity,
-so saving an imported draft unchanged does not reset its importer provenance; new or changed
-entries start with `{}`.
+projection strips them first. An attestation matched by `id`, or by name when `id` is
+omitted, and a reference matched by attestation, `formatIdentifier` and `uri` keep their
+registry-internal metadata and identity, so saving an imported draft unchanged does not
+reset its importer provenance; new or changed entries start with `{}`.
+
+Each attestation type carries a stable, server-assigned `id`. The draft read returns it and
+a client should send it back: that is how a rename keeps the same public TS11 schema UUID
+(see `docs/registry.md` §6.10). An omitted `id` falls back to matching by name, preserving compatibility with
+clients that predate the member. A provided `id` must name an attestation type that already
+belongs to the rulebook; an unknown or repeated id answers `400` and is never used to mint a
+new public identity. A new attestation type omits `id` and receives one from the server.
 
 `trustedAuthorities` is optional and accepts zero or more declarations. The `etsi_tl`
 framework requires an absolute `http(s)` Trusted List URI (stored verbatim) and an explicit

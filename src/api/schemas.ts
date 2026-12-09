@@ -338,6 +338,8 @@ export const rulebookVersionDocumentSchema = z.object({
   attestations: z.array(
     z.object({
       name: z.string(),
+      /** Stable public schema UUID frozen by #168; absent on a legacy snapshot. */
+      schemaId: z.string().optional(),
       attestationLoS: z.string(),
       bindingType: z.string(),
       supportedFormats: z.array(z.string()),
@@ -499,6 +501,7 @@ export const publicationReadinessCheckSchema = z.object({
     'content_valid',
     'standards_profile',
     'attestation_types',
+    'schema_meta_projection',
     'credential_types',
   ]),
   status: PUBLICATION_READINESS_CHECK_STATUS_SCHEMA,
@@ -661,6 +664,11 @@ export const draftSchemaReferenceSchema = z.object({
 
 /** An attestation type as edited in a draft document. */
 export const draftAttestationSchema = z.object({
+  /**
+   * Stable server-assigned identity of the attestation type (#168). A client
+   * that round-trips it preserves the public schema UUID across a rename.
+   */
+  id: z.string(),
   name: z.string(),
   attestationLoS: z.string(),
   bindingType: z.string(),
@@ -693,6 +701,7 @@ const draftSchemaReferenceInputSchema = z.object({
 })
 
 const draftAttestationInputSchema = z.object({
+  id: z.string().optional(),
   name: z.string(),
   attestationLoS: z.string(),
   bindingType: z.string(),

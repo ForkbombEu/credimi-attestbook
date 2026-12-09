@@ -123,6 +123,10 @@ describe('rulebook version snapshots', () => {
     expect(sha256Hex(content.bytes)).toBe(version.contentDigest)
 
     const snapshot = parseSnapshot(content)
+    const [pidAttestation, ehicAttestation] = registry.listAttestations(rulebook.id)
+    if (pidAttestation === undefined || ehicAttestation === undefined) {
+      throw new Error('expected the seeded attestation types')
+    }
     const expectedSnapshot: RulebookVersionDocument = {
       format: RULEBOOK_VERSION_FORMAT,
       rulebookId: rulebook.id,
@@ -134,6 +138,7 @@ describe('rulebook version snapshots', () => {
       attestations: [
         {
           name: 'PID',
+          schemaId: pidAttestation.id,
           attestationLoS: 'iso_18045_high',
           bindingType: 'key',
           supportedFormats: ['dc+sd-jwt'],
@@ -147,6 +152,7 @@ describe('rulebook version snapshots', () => {
         },
         {
           name: 'EHIC',
+          schemaId: ehicAttestation.id,
           attestationLoS: 'iso_18045_moderate',
           bindingType: 'key',
           supportedFormats: [],
