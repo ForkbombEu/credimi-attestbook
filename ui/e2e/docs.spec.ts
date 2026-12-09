@@ -38,7 +38,8 @@ test('serves the product API reference from /docs without third-party assets', a
   await expect(page.getByRole('heading', { name: 'service' })).toBeVisible()
 
   // The reference is a separate document with its own way back into the
-  // product: the Catalog and the Guides stay one click away (issue #131).
+  // product: the Catalog and the Guides stay one click away (issue #131), and
+  // the source repository is linked from the same navigation (issue #166).
   const documentation = page.getByRole('navigation', { name: 'Documentation' })
   await expect(documentation.getByRole('link', { name: 'Catalog' })).toHaveAttribute('href', '/')
   await expect(documentation.getByRole('link', { name: 'Guides' })).toHaveAttribute(
@@ -49,6 +50,13 @@ test('serves the product API reference from /docs without third-party assets', a
     'aria-current',
     'page',
   )
+  const repository = documentation.getByRole('link', { name: 'GitHub repository' })
+  await expect(repository).toHaveAttribute(
+    'href',
+    'https://github.com/ForkbombEu/credimi-attestbook',
+  )
+  await expect(repository).toHaveAttribute('target', '_blank')
+  expect(await repository.getAttribute('rel')).toContain('noopener')
 
   // Expand the rulebooks group and assert one real generated operation.
   await page.getByText('rulebooks', { exact: true }).first().click()
@@ -125,6 +133,10 @@ test('keeps the reference and its documentation header usable at 390 px', async 
   await expect(documentation.getByRole('link', { name: 'Catalog' })).toBeVisible()
   await expect(documentation.getByRole('link', { name: 'Guides' })).toBeVisible()
   await expect(documentation.getByRole('link', { name: 'API docs' })).toBeVisible()
+  const repository = documentation.getByRole('link', { name: 'GitHub repository' })
+  await expect(repository).toBeVisible()
+  await repository.focus()
+  await expect(repository).toBeInViewport()
 
   const horizontalOverflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,

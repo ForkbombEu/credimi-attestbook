@@ -168,7 +168,9 @@ body {
   .docs-chrome__nav {
     width: 100%;
     margin-left: 0;
-    overflow-x: auto;
+    /* The four items wrap instead of scrolling sideways, so the repository
+       link stays visible when the header stacks on a phone. */
+    flex-wrap: wrap;
   }
 
   .docs-skip-link {
