@@ -25,6 +25,12 @@ import {
   WEBHOOK_DELIVERY_TERMINAL_REASONS,
 } from '../subscriptions'
 import {
+  TS11_ATTESTATION_LOS_VALUES,
+  TS11_BINDING_TYPE_VALUES,
+  TS11_FORMAT_VALUES,
+  TS11_FRAMEWORK_TYPE_VALUES,
+} from '../standards'
+import {
   CONFORMANCE_CANONICALIZATION,
   CONFORMANCE_DIGEST_ALGORITHM,
   CONFORMANCE_FAILURE_CLASSES,
@@ -595,6 +601,122 @@ export const catalogJwkSchema = z.object({
 export const catalogJwksResponseSchema = z.object({
   keys: z.array(catalogJwkSchema),
 })
+
+// ------------------------------------------- TS11 catalogue list/detail (#170)
+
+/**
+ * The bare TS11 v1.0.1 `SchemaMeta` object embedded in a signed catalogue
+ * response. `SchemaMeta` is the catalogue descriptor; the credential schema
+ * bytes it points at are served by `/api/v1/schema-documents/{documentId}/content`
+ * and are a different resource.
+ */
+export const catalogSchemaReferenceSchema = z.object({
+  formatIdentifier: z.enum(TS11_FORMAT_VALUES),
+  /** Absolute schema URI; may carry a W3C SRI `#integrity` fragment. */
+  uri: z.string().min(1),
+})
+
+export const catalogTrustAuthoritySchema = z.object({
+  frameworkType: z.enum(TS11_FRAMEWORK_TYPE_VALUES),
+  value: z.string().min(1),
+  /** Present only for `etsi_tl`; the normative JSON Schema member is `isLOTE`. */
+  isLOTE: z.boolean().optional(),
+})
+
+export const catalogSchemaMetaSchema = z.object({
+  id: z.string().uuid(),
+  version: z.string().min(1),
+  /** Human-readable rulebook URI; may carry a W3C SRI `#integrity` fragment. */
+  rulebookURI: z.string().min(1),
+  /** Omitted when the published attestation declares no trust authority. */
+  trustedAuthorities: z.array(catalogTrustAuthoritySchema).optional(),
+  attestationLoS: z.enum(TS11_ATTESTATION_LOS_VALUES),
+  bindingType: z.enum(TS11_BINDING_TYPE_VALUES),
+  supportedFormats: z.array(z.enum(TS11_FORMAT_VALUES)).min(1),
+  schemaURIs: z.array(catalogSchemaReferenceSchema).min(1),
+})
+
+/** One decoded `SchemaMeta` example shown in the generated OpenAPI document. */
+const CATALOG_PAYLOAD_EXAMPLE_META = {
+  id: '0f8fad5b-d9cb-469f-a165-70867728950e',
+  version: '1.0.0',
+  rulebookURI: 'https://issuer.example.org/rulebooks/pid',
+  trustedAuthorities: [
+    {
+      frameworkType: 'etsi_tl',
+      value: 'https://lists.example.org/tl.xml',
+      isLOTE: false,
+    },
+  ],
+  attestationLoS: 'iso_18045_high',
+  bindingType: 'key',
+  supportedFormats: ['dc+sd-jwt'],
+  schemaURIs: [
+    {
+      formatIdentifier: 'dc+sd-jwt',
+      uri: 'https://issuer.example.org/schemas/pid.json#integrity=sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=',
+    },
+  ],
+} as const
+
+/**
+ * Decoded payload of the signed list response. The HTTP body is the compact
+ * JWT; this object is what a client sees after verifying it with the keys at
+ * the `x-jku-url` header.
+ */
+export const catalogSignedListPayloadSchema = z
+  .object({
+    iss: z.string().min(1),
+    iat: z.number().int().nonnegative(),
+    data: z.object({
+      total: z.number().int().nonnegative(),
+      limit: z.number().int().positive(),
+      offset: z.number().int().nonnegative(),
+      data: z.array(catalogSchemaMetaSchema),
+    }),
+  })
+  .meta({
+    examples: [
+      {
+        iss: 'https://attestbook.example',
+        iat: 1767225600,
+        data: {
+          total: 1,
+          limit: 20,
+          offset: 0,
+          data: [CATALOG_PAYLOAD_EXAMPLE_META],
+        },
+      },
+    ],
+  })
+
+/** Decoded payload of the signed detail response. */
+export const catalogSignedDetailPayloadSchema = z
+  .object({
+    iss: z.string().min(1),
+    iat: z.number().int().nonnegative(),
+    data: catalogSchemaMetaSchema,
+  })
+  .meta({
+    examples: [
+      {
+        iss: 'https://attestbook.example',
+        iat: 1767225600,
+        data: CATALOG_PAYLOAD_EXAMPLE_META,
+      },
+    ],
+  })
+
+/**
+ * The TS11 catalogue success body: a compact JWS (RFC 7515) in JWT
+ * serialization, served as `application/jwt`. It is not a JSON envelope.
+ */
+export const catalogJwtSchema = z
+  .string()
+  .min(1)
+  .describe(
+    'Compact JWS (RFC 7515) in JWT serialization. Verify it with the key selected by the protected header `kid` from the JWKS at the response `x-jku-url`; the verified payload conforms to the documented decoded-payload component.',
+  )
 
 export const errorEnvelopeSchema = z.object({
   error: z.object({
@@ -1740,6 +1862,12 @@ export const OPENAPI_COMPONENTS = {
   ErrorEnvelope: errorEnvelopeSchema,
   HealthResponse: healthResponseSchema,
   CatalogJwksResponse: catalogJwksResponseSchema,
+  CatalogJwt: catalogJwtSchema,
+  CatalogSchemaMeta: catalogSchemaMetaSchema,
+  CatalogSchemaReference: catalogSchemaReferenceSchema,
+  CatalogTrustAuthority: catalogTrustAuthoritySchema,
+  CatalogSignedSchemaListPayload: catalogSignedListPayloadSchema,
+  CatalogSignedSchemaDetailPayload: catalogSignedDetailPayloadSchema,
   AdminLoginRequest: adminLoginRequestSchema,
   AdminSession: adminSessionSchema,
   AdminSessionResponse: adminSessionResponseSchema,

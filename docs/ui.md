@@ -37,8 +37,8 @@ The API-reference slice of
 [issue #126](https://github.com/ForkbombEu/credimi-attestbook/issues/126) adds a public
 `/docs` page. It is a separate Vite entry document, not a route in the catalog SPA router: it
 renders Scalar from assets bundled with the application and reads the generated same-origin
-`/openapi.json`, so it needs no session and no third-party CDN. It documents the product API
-only, not the TS11 catalogue API.
+`/openapi.json`, so it needs no session and no third-party CDN. It documents the product API,
+including the implemented TS11 catalogue list/detail reads and their filters.
 
 The product-guide slice of
 [issue #130](https://github.com/ForkbombEu/credimi-attestbook/issues/130) adds a public,

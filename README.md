@@ -184,12 +184,11 @@ Hono actually registered. The `openapi` CI job runs that check on every pull req
 The same generated document is served publicly and without authentication at
 `GET /openapi.json`, so clients and documentation tools can discover the implemented product
 API without checking out the repository; it is unversioned and describes the `/api/v1`
-product API, including the TS11 catalogue verification-key endpoint, but not the catalogue
-list/detail data routes that remain a later slice.
+product API, including the TS11 catalogue verification-key endpoint and the signed catalogue
+list/detail reads.
 `GET /docs` serves a public, login-free Scalar reference built from that same-origin document,
 with Scalar and its assets bundled into the application build rather than loaded from a CDN.
-The reference documents the product API; the TS11 catalogue list/detail reads are not part of
-it yet.
+The reference documents the product API, including the catalogue reads and their filters.
 `GET /guide` serves a public, login-free product guide, and `/guide/<slug>` renders one of the
 repository-owned Markdown pages under [`docs/guides/`](docs/guides/). The Markdown is bundled
 into the UI build (not read from the API, a filesystem path or a remote host), supports
@@ -462,7 +461,9 @@ OWF package does not implement. AttestBook signs that envelope with `jose` at th
 pinned in `package.json` (ES256 over P-256) and publishes the verification keys at
 `GET /api/v1/.well-known/jwks.json`; signed responses advertise that canonical URL in
 `x-jku-url`. `iss` and the JWKS URL come from `PUBLIC_BASE_URL` only, never from request
-headers.
+headers. The public reads are `GET /api/v1/schemas` and `GET /api/v1/schemas/{schemaId}`;
+their filters, bounded pagination, draft isolation and verification examples are documented in
+[`docs/api.md`](docs/api.md) §3.18.
 
 Configuration is a JWK Set in `CATALOG_SIGNING_JWKS`: exactly one private key (the signing
 key) and any number of public-only keys kept for rotation overlap. Every key needs a unique,
@@ -746,6 +747,24 @@ The exact ids and URLs are also written to `dist/uat/fixtures.json` under
 `uat` returns the publisher XML and LoTE entries and the published AttestBook reference; the
 writer-owned hidden draft never appears to an administrator session. Provider-entered URLs are
 references only: the suggestion endpoint never fetches them.
+
+The same UAT setup prepares the TS11 catalogue read fixtures (`docs/api.md` §3.18). It
+generates a disposable ES256 signing key set in `dist/uat/admin.env` as
+`CATALOG_SIGNING_JWKS`, so the application publishes the matching public key at
+`http://127.0.0.1:3000/api/v1/.well-known/jwks.json` and serves `GET /api/v1/schemas` and
+`GET /api/v1/schemas/{schemaId}` as an `application/jwt` with `x-jku-url`. Two complete
+published `SchemaMeta` candidates use different authority frameworks:
+
+- **`UAT EAA Trust Rulebook`** (attestation type `EAA`, `etsi_tl`, `dc+sd-jwt`) references the
+  seeded hosted schema document, so its published detail links to retrievable schema bytes;
+- **`UAT Catalogue Federation Rulebook`** (attestation type `Mobile Driving Licence`,
+  `openid_federation`, `mso_mdoc`) references an external schema URI;
+- **`UAT EAA Hidden Draft`** is now also a complete attestation type, so its absence from the
+  signed list and its `404` detail read prove draft isolation rather than a missing reference.
+
+The generated ids, authority values and JWKS URL are recorded in `dist/uat/fixtures.json`
+under `catalogSchemas`. The signing key is disposable test material, is written only to the
+git-ignored environment file and is never a production identity or a committed secret.
 
 A live browser session authorizes the same protected write routes as a provider bearer token
 (issue #89): both resolve to the same provider actor, ownership and audit attribution are

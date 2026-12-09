@@ -23,7 +23,17 @@ import {
 import {
   CATALOG_JWKS_PATH,
   CATALOG_SIGNING_UNAVAILABLE_CODE,
+  MAX_CATALOG_PAGE_LIMIT,
+  SchemaCatalogProjection,
+  listCatalogPage,
+  parseCatalogListQuery,
+  parseCatalogSchemaId,
+  signCatalogEntry,
+  signCatalogList,
+  type AvailableCatalogSigning,
+  type CatalogQueryParameters,
   type CatalogSigning,
+  type CatalogSigningOutcome,
 } from '../catalog'
 import {
   createMockCaptureExplorer,
@@ -82,6 +92,12 @@ import {
   type SubscriptionService,
   type WebhookOutboxDispatcher,
 } from '../subscriptions'
+import {
+  TS11_ATTESTATION_LOS_VALUES,
+  TS11_BINDING_TYPE_VALUES,
+  TS11_FORMAT_VALUES,
+  TS11_FRAMEWORK_TYPE_VALUES,
+} from '../standards'
 import {
   DEFAULT_TRUST_LIST_SUGGESTION_LIMIT,
   MAX_TRUST_LIST_SUGGESTION_LIMIT,
@@ -171,6 +187,8 @@ export type ApiOperationId =
   | 'getSchemaDocumentContent'
   | 'registerSchemaDocument'
   | 'getCatalogJwks'
+  | 'listCatalogSchemas'
+  | 'getCatalogSchema'
   | 'createRulebook'
   | 'createRulebookVersion'
   | 'refreshRulebookVersion'
@@ -202,6 +220,11 @@ export interface ApiParameterSpec {
   readonly required: boolean
   readonly description: string
   readonly schema: Readonly<Record<string, unknown>>
+  /** Optional OpenAPI `example` value rendered in /openapi.json and /docs. */
+  readonly example?: unknown
+  /** Optional OpenAPI parameter serialization, e.g. a comma-separated array. */
+  readonly style?: 'form'
+  readonly explode?: boolean
 }
 
 export interface ApiResponseSpec {
@@ -332,6 +355,15 @@ const PATH_SCHEMA_DOCUMENT_ID: ApiParameterSpec = {
   required: true,
   description: 'Stable AttestBook credential schema document identifier.',
   schema: { type: 'string' },
+}
+
+const PATH_CATALOG_SCHEMA_ID: ApiParameterSpec = {
+  name: 'schemaId',
+  in: 'path',
+  required: true,
+  description:
+    'Published attestation type’s stable server-assigned schema UUID (the TS11 `SchemaMeta.id`).',
+  schema: { type: 'string', format: 'uuid' },
 }
 
 const PATH_CAPTURE_ID: ApiParameterSpec = {
@@ -956,6 +988,151 @@ export const API_ROUTES: readonly ApiRouteSpec[] = [
         ],
       },
       ...errors(500, 503),
+    ],
+  },
+  {
+    operationId: 'listCatalogSchemas',
+    method: 'get',
+    path: '/api/v1/schemas',
+    summary: 'List published TS11 attestation schemas',
+    description:
+      'Public, unauthenticated TS11 v1.0.1 catalogue discovery (#170). The body is a compact JWS served as `application/jwt`: after verifying it with the key selected by the protected `kid` from the JWKS at the response `x-jku-url`, the payload is `{ iss, iat, data: { total, limit, offset, data: SchemaMeta[] } }`. `iss` and `x-jku-url` come from the configured public origin and are never selected by request headers. Only published attestation types are projected; drafts and superseded versions can never appear. Filters apply before pagination and `total` counts the matching published records. Parameter spellings follow the TS11 companion OpenAPI: `supportedFormats` is one comma-separated value (`style: form`, `explode: false`; percent-encode `+` as `%2B`) and matches a schema supporting at least one requested format; when both authority filters are present they must match the same authority object; `schemaUri` matches a published schema URI with or without its `#integrity` pin; `rulebookUri` is exact. The TS11 §5.3.1 prose writes `supportedformat`, `attestationlos`, `bindingtype`, `schemauri` and `rulebookuri` in lower case; this contract keeps the OpenAPI spelling. Pagination is bounded (`limit` 1–100, default 20; `offset` default 0) and ordered stably by schema UUID. Invalid filters answer `400 invalid_request`; a valid query with no match is a signed empty page with `total: 0`, not a 404. Answers `503 catalog_signing_unavailable` when no signer is configured; unsigned `SchemaMeta` data is never returned. `SchemaMeta` is the catalogue descriptor: the credential schema bytes it references remain at `/api/v1/schema-documents/{documentId}/content`, and draft editing and publication stay on their existing provider-authorized routes.',
+    tag: 'catalog',
+    security: false,
+    parameters: [
+      {
+        name: 'id',
+        in: 'query',
+        required: false,
+        description: 'Only the published attestation type with this schema UUID.',
+        schema: { type: 'string', format: 'uuid' },
+        example: '0f8fad5b-d9cb-469f-a165-70867728950e',
+      },
+      {
+        name: 'supportedFormats',
+        in: 'query',
+        required: false,
+        description:
+          'Comma-separated TS11 format identifiers; matches a schema supporting at least one of them.',
+        schema: {
+          type: 'array',
+          items: { type: 'string', enum: [...TS11_FORMAT_VALUES] },
+        },
+        style: 'form',
+        explode: false,
+        example: ['dc+sd-jwt', 'mso_mdoc'],
+      },
+      {
+        name: 'attestationLoS',
+        in: 'query',
+        required: false,
+        description: 'Only schemas declared at this attestation level of security.',
+        schema: { type: 'string', enum: [...TS11_ATTESTATION_LOS_VALUES] },
+        example: 'iso_18045_high',
+      },
+      {
+        name: 'bindingType',
+        in: 'query',
+        required: false,
+        description: 'Only schemas declared with this cryptographic key binding type.',
+        schema: { type: 'string', enum: [...TS11_BINDING_TYPE_VALUES] },
+        example: 'key',
+      },
+      {
+        name: 'trustedAuthoritiesFrameworkType',
+        in: 'query',
+        required: false,
+        description: 'Only schemas declaring at least one trust authority of this framework type.',
+        schema: { type: 'string', enum: [...TS11_FRAMEWORK_TYPE_VALUES] },
+        example: 'etsi_tl',
+      },
+      {
+        name: 'trustedAuthoritiesValue',
+        in: 'query',
+        required: false,
+        description:
+          'Only schemas declaring this trust-authority value; combined with the framework filter it must match the same authority object.',
+        schema: { type: 'string' },
+        example: 'https://lists.example.org/lote.jws',
+      },
+      {
+        name: 'schemaUri',
+        in: 'query',
+        required: false,
+        description:
+          'Only schemas containing this schema URI. The published `#integrity` pin may be included or omitted.',
+        schema: { type: 'string', format: 'uri' },
+        example: 'https://issuer.example.org/schemas/pid.json',
+      },
+      {
+        name: 'rulebookUri',
+        in: 'query',
+        required: false,
+        description: 'Only schemas whose rulebook URI matches this value exactly.',
+        schema: { type: 'string', format: 'uri' },
+        example: 'https://issuer.example.org/rulebooks/pid',
+      },
+      {
+        name: 'limit',
+        in: 'query',
+        required: false,
+        description: 'Page size (default 20, maximum 100).',
+        schema: { type: 'integer', minimum: 1, maximum: MAX_CATALOG_PAGE_LIMIT, default: 20 },
+        example: 20,
+      },
+      {
+        name: 'offset',
+        in: 'query',
+        required: false,
+        description: 'Number of matching published schemas to skip (default 0).',
+        schema: { type: 'integer', minimum: 0, default: 0 },
+        example: 0,
+      },
+    ],
+    responses: [
+      {
+        status: 200,
+        description:
+          'A compact JWS over the paginated `SchemaMeta` list envelope, served as `application/jwt`.',
+        schema: 'CatalogJwt',
+        mediaType: 'application/jwt',
+        headers: [
+          {
+            name: 'x-jku-url',
+            description:
+              'Canonical URL of the public JWKS used to verify this response; built from the configured public origin.',
+          },
+        ],
+      },
+      ...errors(400, 500, 503),
+    ],
+  },
+  {
+    operationId: 'getCatalogSchema',
+    method: 'get',
+    path: '/api/v1/schemas/:schemaId',
+    summary: 'Get one published TS11 attestation schema',
+    description:
+      'Public, unauthenticated TS11 v1.0.1 catalogue detail read (#170). Resolves a published attestation type by its stable schema UUID and returns a compact JWS served as `application/jwt`; after verifying it with the key selected by the protected `kid` from the JWKS at the response `x-jku-url`, the payload is `{ iss, iat, data: SchemaMeta }`. The TS11 §5.3.1 detail read is prose-only upstream, so this envelope is the documented AttestBook form using the same issuer, key and algorithm policy as the list read. Only a published attestation type resolves; an unpublished draft or an unknown UUID is never disclosed. A malformed UUID answers `400 invalid_request`, a well-formed unknown UUID answers `404 not_found`, and `503 catalog_signing_unavailable` is returned when no signer is configured. `iss` and `x-jku-url` come from the configured public origin, never from request headers. `SchemaMeta` is the catalogue descriptor; the exact credential schema documents it references remain at `/api/v1/schema-documents/{documentId}/content`.',
+    tag: 'catalog',
+    security: false,
+    parameters: [PATH_CATALOG_SCHEMA_ID],
+    responses: [
+      {
+        status: 200,
+        description:
+          'A compact JWS over the single-entry `SchemaMeta` envelope, served as `application/jwt`.',
+        schema: 'CatalogJwt',
+        mediaType: 'application/jwt',
+        headers: [
+          {
+            name: 'x-jku-url',
+            description:
+              'Canonical URL of the public JWKS used to verify this response; built from the configured public origin.',
+          },
+        ],
+      },
+      ...errors(400, 404, 500, 503),
     ],
   },
   {
@@ -2818,6 +2995,83 @@ function getCatalogJwksHandler(signing: CatalogSigning | null | undefined): ApiH
   }
 }
 
+/**
+ * The catalogue reads must answer signed responses only. A deployment without
+ * a signer can still serve every other route, but these two answer the typed
+ * `503` instead of returning unsigned TS11 data.
+ */
+function requireCatalogSigning(dependencies: ApiDependencies): AvailableCatalogSigning {
+  const signing = dependencies.catalogSigning
+  if (signing === undefined || signing === null || !signing.available) {
+    throw apiError(
+      503,
+      CATALOG_SIGNING_UNAVAILABLE_CODE,
+      'TS11 catalogue response signing is not configured on this server.',
+    )
+  }
+  return signing
+}
+
+function catalogProjection(dependencies: ApiDependencies): SchemaCatalogProjection {
+  return new SchemaCatalogProjection(requireRegistry(dependencies), {
+    publicBaseUrl: dependencies.publicBaseUrl ?? null,
+  })
+}
+
+function catalogQueryParameters(context: Context): CatalogQueryParameters {
+  return { getAll: (name) => context.req.queries(name) ?? [] }
+}
+
+/**
+ * Renders one signed catalogue response. `CatalogSigningOutcome` carries the
+ * unavailable case explicitly so a route can never fall back to unsigned data;
+ * this maps it to the same typed `503` as the missing-signer branch.
+ */
+function catalogJwtResponse(outcome: CatalogSigningOutcome): Response {
+  if (outcome.kind === 'unavailable') {
+    throw apiError(503, CATALOG_SIGNING_UNAVAILABLE_CODE, outcome.message)
+  }
+  return new Response(outcome.jwt, {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/jwt',
+      'x-jku-url': outcome.jkuUrl,
+    },
+  })
+}
+
+function listCatalogSchemasHandler(dependencies: ApiDependencies): ApiHandler {
+  return async (context) => {
+    const signing = requireCatalogSigning(dependencies)
+    const query = parseCatalogListQuery(catalogQueryParameters(context))
+    const catalog = catalogProjection(dependencies).list()
+    const page = listCatalogPage(catalog, query)
+    const outcome = await signCatalogList(signing, {
+      total: page.total,
+      limit: page.limit,
+      offset: page.offset,
+      // The projection's SchemaMeta objects are embedded unchanged.
+      data: page.entries.map((entry) => entry.schemaMeta),
+    })
+    return catalogJwtResponse(outcome)
+  }
+}
+
+function getCatalogSchemaHandler(dependencies: ApiDependencies): ApiHandler {
+  return async (context) => {
+    const signing = requireCatalogSigning(dependencies)
+    const schemaId = parseCatalogSchemaId(context.req.param('schemaId') ?? '')
+    const entry = catalogProjection(dependencies).getBySchemaId(schemaId)
+    if (entry === null) {
+      // A valid but unknown UUID is a plain 404. Drafts never reach this read
+      // model, so this branch cannot disclose one.
+      throw apiError(404, 'not_found', 'The published attestation schema does not exist.')
+    }
+    const outcome = await signCatalogEntry(signing, entry.schemaMeta)
+    return catalogJwtResponse(outcome)
+  }
+}
+
 function createRulebookHandler(dependencies: ApiDependencies): ApiHandler {
   return async (context) => {
     const registry = requireRegistry(dependencies)
@@ -3408,6 +3662,8 @@ export function createApiHandlers(
     getSchemaDocumentContent: getSchemaDocumentContentHandler(dependencies),
     registerSchemaDocument: registerSchemaDocumentHandler(dependencies),
     getCatalogJwks: getCatalogJwksHandler(dependencies.catalogSigning),
+    listCatalogSchemas: listCatalogSchemasHandler(dependencies),
+    getCatalogSchema: getCatalogSchemaHandler(dependencies),
     createRulebook: createRulebookHandler(dependencies),
     createRulebookVersion: createRulebookVersionHandler(dependencies),
     refreshRulebookVersion: refreshRulebookVersionHandler(dependencies),

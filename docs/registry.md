@@ -765,8 +765,8 @@ Tests: `src/registry/trust-authorities.test.ts`, `src/api/trust-authorities.test
 Issue #168 adds `src/catalog/projection.ts`, the read model behind the public TS11
 attestation-schema catalogue. It produces one complete EC TS11 v1.0.1 `SchemaMeta` entry for
 each eligible attestation type in each **currently published** rulebook version. The public
-HTTP list/detail routes are the separate #170 slice; this slice provides the projection they
-consume.
+HTTP list/detail routes from #170 consume this projection and expose the signed
+`application/jwt` responses documented in [`docs/api.md`](api.md) §3.18.
 
 **Publication eligibility.** The projection reads only `rulebook_versions` rows in `published`
 state. A superseded (`historical`) version is not eligible, and neither is a draft, a draft

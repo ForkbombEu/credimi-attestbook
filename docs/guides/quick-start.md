@@ -134,8 +134,9 @@ The UI reads and writes the public product API, and the
 operation-by-operation contract. The two reads this walkthrough relies on are
 `GET /api/v1/rulebooks?limit=100&offset=0` for the catalog page and
 `GET /api/v1/rulebooks/<rulebookId>/versions/<version>/content` for a version's
-exact snapshot bytes. The `/api/v1` contract is AttestBook's product API; it is
-not the TS11 catalogue API (`docs/standards.md` §6).
+exact snapshot bytes. The `/api/v1` contract is AttestBook's product API, which also includes
+the implemented TS11 catalogue list/detail read routes (`docs/api.md` §3.18); the catalogue's
+write methods and Commission registration workflow are not part of it (`docs/standards.md` §6).
 
 ## Limitations of this journey
 
@@ -152,9 +153,10 @@ not the TS11 catalogue API (`docs/standards.md` §6).
 - A rulebook's source URL is provenance, not publication authority, and the
   guide describes public reads only. Creating, editing, freezing or publishing a
   rulebook requires a provider credential.
-- This build does not implement the TS11 catalogue API or claim standards
-  conformance. Standards-facing checks are reported as adapter results and
-  limitations.
+- This build implements the TS11 catalogue read routes (`GET /api/v1/schemas`
+  and its detail read) but not catalogue writes or Commission registration, and
+  it makes no standards-conformance claim. Standards-facing checks are reported
+  as adapter results and limitations.
 
 ## Where this is documented
 

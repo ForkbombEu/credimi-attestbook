@@ -166,7 +166,8 @@ credential.
 
 The [OpenAPI 3.1 contract](/openapi.json) is generated from the same route and schema
 definitions the server uses, and is served publicly without credentials. It describes the
-`/api/v1` product API only, not the separate TS11 catalogue API.
+`/api/v1` product API, including the implemented TS11 catalogue list/detail reads. Catalogue
+writes and the Commission registration workflow are not part of it.
 
 ```bash
 curl --fail --silent \

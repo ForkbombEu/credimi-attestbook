@@ -170,10 +170,12 @@ rather than being reported as passed.
 
 EUDI standards define the rulebook and attestation metadata model, and AttestBook
 tracks EC TS11 v1.0.1 as its initial baseline. The implemented public product API
-is AttestBook's own `/api/v1` contract. It is not the TS11 catalogue API, and the
-pinned OWF package does not implement that catalogue's signed envelope and
-filtering. Standards-facing work is therefore reported as an adapter result or an
-explicit limitation, never as a compliance claim.
+is AttestBook's own `/api/v1` contract. It includes the TS11 catalogue list/detail
+reads (`docs/api.md` §3.18); the catalogue's write methods and Commission
+registration workflow are not implemented, and the pinned OWF package does not
+implement that catalogue's signed management envelope. Standards-facing work is
+therefore reported as an adapter result or an explicit limitation, never as a
+compliance claim.
 
 ## Where this is documented
 
