@@ -77,7 +77,7 @@ export interface VersionSchemaReference {
   readonly hostedSchema?: HostedSchema | null
 }
 
-/** Public inspection of one exact version's frozen schema references (#103). */
+/** Public inspection of one exact version's frozen references (#103/#164). */
 export interface VersionSchemaReferences {
   readonly version: string
   readonly contentDigest: string
@@ -85,6 +85,8 @@ export interface VersionSchemaReferences {
   readonly publishedAt: string | null
   readonly attestations: readonly {
     readonly name: string
+    /** Trust-authority declarations frozen in the snapshot (#164). */
+    readonly trustedAuthorities: readonly DraftTrustAuthority[]
     readonly schemaReferences: readonly VersionSchemaReference[]
   }[]
   readonly schemaReferences: readonly VersionSchemaReference[]

@@ -127,6 +127,26 @@ const pid = registry.createRulebook(issuer.actor, {
       attestationLoS: 'iso_18045_high',
       bindingType: 'cryptographic',
       supportedFormats: ['dc+sd-jwt', 'mso_mdoc'],
+      trustedAuthorities: [
+        {
+          frameworkType: 'etsi_tl',
+          value: 'https://lists.example.org/pid-trusted-list',
+          isLOTE: false,
+        },
+        {
+          frameworkType: 'etsi_tl',
+          value: 'https://lists.example.org/pid-lote',
+          isLOTE: true,
+        },
+        {
+          frameworkType: 'aki',
+          value: 'AAECAwQFBgcICQoLDA0ODw',
+        },
+        {
+          frameworkType: 'openid_federation',
+          value: 'https://federation.example.org/entities/pid-issuer',
+        },
+      ],
       schemaReferences: [
         {
           formatIdentifier: 'dc+sd-jwt',
@@ -215,6 +235,26 @@ const payment = registry.createRulebook(issuer.actor, {
       attestationLoS: 'iso_18045_high',
       bindingType: 'cryptographic',
       supportedFormats: ['dc+sd-jwt'],
+      trustedAuthorities: [
+        {
+          frameworkType: 'etsi_tl',
+          value: 'https://lists.example.org/payment-trusted-list',
+          isLOTE: false,
+        },
+        {
+          frameworkType: 'etsi_tl',
+          value: 'https://lists.example.org/payment-lote',
+          isLOTE: true,
+        },
+        {
+          frameworkType: 'aki',
+          value: 'AAECAwQFBgcICQoLDA0ODw',
+        },
+        {
+          frameworkType: 'openid_federation',
+          value: 'https://federation.example.org/entities/payment-issuer',
+        },
+      ],
     },
   ],
 })

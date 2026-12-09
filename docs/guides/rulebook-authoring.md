@@ -127,10 +127,25 @@ different: it is an ownership refusal, not an expired session.
    fragment, stored verbatim; `isLOTE` is forbidden on both. The server bounds the array,
    validates each entry and rejects a repeated framework/value declaration with the failing
    entry's path. Authorities are declarations only: saving or displaying one never fetches
-   the URL and never approves an issuer. The dedicated editor controls are the separate UI
-   slice (#164); the current JSON editor preserves declarations it does not render, and an
-   attestation whose saved input omits the member keeps its stored authorities. Write an
-   explicit empty array to clear them.
+   the URL and never approves an issuer.
+
+   The card's **Trust authorities** section is the editor for the same member. Choose `Add
+   trust authority`, pick an **Authority model**, enter the value and choose `Save trust
+   authority`; `Edit` and `Remove` work on each existing row, and every change follows the
+   ordinary save path. The three models are:
+
+   - **Trusted List or LoTE**: enter a free-text **List URL** and choose the **List kind**,
+     either **Trusted List (ETSI TS 119 612)** or **List of Trusted Entities (ETSI TS 119
+     602)**;
+   - **X.509 Authority Key Identifier**: enter the base64url **Authority Key Identifier**;
+   - **OpenID Federation**: enter the **Entity Identifier URL**.
+
+   Switching the model updates the required field and sends `isLOTE` only for `etsi_tl`. A
+   manually entered value that no suggestion offered is accepted, saved and reopened
+   unchanged; the **List URL** field is where list suggestions will attach later. A server
+   finding for a declaration appears beside its row, and beside the field while that row is
+   being edited. An attestation whose saved input omits the member keeps its stored
+   authorities; send an explicit empty array through the API to clear them.
 
 4. For each supported format in the card, choose `Add schema` and either paste
    or upload a JSON Schema 2020-12 document under
@@ -160,12 +175,14 @@ different: it is an ownership refusal, not an expired session.
 Open the rulebook's detail page and choose `Edit draft`, or open
 `/rulebooks/<id>/edit` directly while signed in to the owning provider. The
 editor loads the draft working copy through `GET /api/v1/rulebooks/<id>/draft`.
+Trust-authority rows reopen with the working copy and stay editable until the
+rulebook is published.
 
-Changing a metadata field, an attestation or a schema reference marks the form
-dirty. The serialized draft document is parsed and validated before it is sent;
-there is no raw JSON editor. `Save draft` replaces the whole working copy with
-one `PUT /api/v1/rulebooks/<id>/draft` request; the same document produces the
-same working copy.
+Changing a metadata field, an attestation, a trust authority or a schema
+reference marks the form dirty. The serialized draft document is parsed and
+validated before it is sent; there is no raw JSON editor. `Save draft` replaces
+the whole working copy with one `PUT /api/v1/rulebooks/<id>/draft` request; the
+same document produces the same working copy.
 
 Rulebook-level schema references (those that belong to no attestation type) are
 listed read-only in the editor and kept unchanged in the saved document.
@@ -257,12 +274,15 @@ the newest version when nothing is published) is marked **Latest**.
 
 `Inspect references` reads the exact frozen snapshot and shows its schema
 references grouped by attestation type plus rulebook-level references, with the
-hosted or external provenance of each one. A frozen attestation type also carries its
-trust-authority declarations in the snapshot bytes; a pre-feature snapshot without them opens
-as an empty collection and its exported bytes never change. `Export` downloads the exact
-immutable snapshot bytes for that version; the download carries `Content-Digest`
-and `ETag` headers so you can verify the SHA-256 digest shown in the table.
-Later drafts and later supersessions do not change those bytes.
+hosted or external provenance of each one. Each attestation type's frozen
+trust-authority declarations are shown read-only in the same panel, labelled
+with the ETSI list kind or authority model; a pre-feature snapshot without them
+opens as an empty collection and its exported bytes never change. The values are
+declarations: AttestBook does not fetch them, approve a list or validate an
+issuer. `Export` downloads the exact immutable snapshot bytes for that version;
+the download carries `Content-Digest` and `ETag` headers so you can verify the
+SHA-256 digest shown in the table. Later drafts and later supersessions do not
+change those bytes.
 
 A `historical` version was published once and then superseded by a newer
 publication. Supersession never changes its digest, publication metadata or
@@ -291,8 +311,10 @@ not changed by this flow.
 
 Enter a new label and choose `Create new version`. The working copy reopens as a
 `draft` in place, keeping its metadata, attestations, trust-authority declarations and schema
-references, while the published version keeps its bytes and digest. An authority removed from
-the new working copy never changes the earlier published snapshot. You can then edit and
+references, while the published version keeps its bytes and digest. The inherited authority
+rows reopen in the editor's **Trust authorities** section, so you can add, edit or remove
+them in the new working copy. An authority removed from the new working copy never changes
+the earlier published snapshot. You can then edit and
 save the working copy, freeze or refresh a new draft version, check readiness
 and publish it. Publishing the newer version demotes the earlier one to
 `historical`.

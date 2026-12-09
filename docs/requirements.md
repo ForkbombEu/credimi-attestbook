@@ -57,7 +57,7 @@ split from the closed duplicates #15–#19.
 | --- | --- | --- |
 | UI-001 | Rulebook catalog with search/filter, provider, version, status, source, compatibility | Phase 1: #36 |
 | UI-002 | Rulebook details, attestation types, schema references, compatibility, version history, provenance | Phase 1: #37 |
-| UI-003 | Rulebook editor, live validation, diff, draft management, publication | Phase 2: #40 (editor and live validation), #41 (diff/lifecycle), #42 (publication), #91 (session-gated writes and expiry handling), #100 (hosted/external schema controls) |
+| UI-003 | Rulebook editor, live validation, diff, draft management, publication | Phase 2: #40 (editor and live validation), #41 (diff/lifecycle), #42 (publication), #91 (session-gated writes and expiry handling), #100 (hosted/external schema controls), #164 (trust-authority editor and frozen version display) |
 | UI-004 | Import interface: URL/file, preview, diagnostics, conflict resolution, sync settings | Phase 2+ follow-up (not in #40–#42); API import lands in #30/#31 |
 | UI-005 | Credential playground: input/upload, rulebook/type selection, validation, violations, export | Phase 1: #38 |
 | UI-006 | Capture explorer (mock-backed until real contracts exist) | Phase 4: #48 (implemented as a clearly labelled mock-backed `/captures` explorer) |

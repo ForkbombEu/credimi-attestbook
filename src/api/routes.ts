@@ -722,16 +722,17 @@ export const API_ROUTES: readonly ApiRouteSpec[] = [
     operationId: 'getRulebookVersionSchemaReferences',
     method: 'get',
     path: '/api/v1/rulebooks/:rulebookId/versions/:version/schema-references',
-    summary: 'Inspect one rulebook version’s schema references and hosted provenance',
+    summary: 'Inspect one rulebook version’s references and hosted provenance',
     description:
-      'Public read of the schema references frozen in one exact version snapshot, grouped by attestation type and including the rulebook-level references. A reference whose exact URI names a stored immutable AttestBook schema document carries the public hosted-document projection (media type, SHA-256 digest, W3C SRI pin and permanent URL); every other reference is reported as external. The endpoint reads the frozen snapshot only and never rewrites its bytes; the version label and content digest pin which snapshot was inspected.',
+      'Public read of the references frozen in one exact version snapshot, grouped by attestation type and including the rulebook-level references. Each attestation group carries the snapshot’s trust-authority declarations as declarations only: AttestBook never fetches a value or infers issuer trust from it, and a pre-feature snapshot without the member is reported as an empty collection. A schema reference whose exact URI names a stored immutable AttestBook schema document carries the public hosted-document projection (media type, SHA-256 digest, W3C SRI pin and permanent URL); every other reference is reported as external. The endpoint reads the frozen snapshot only and never rewrites its bytes; the version label and content digest pin which snapshot was inspected.',
     tag: 'versions',
     security: false,
     parameters: pathParameters(['rulebookId', 'version']),
     responses: [
       {
         status: 200,
-        description: 'The version’s frozen schema references with derived hosted provenance.',
+        description:
+          'The version’s frozen trust-authority declarations and schema references with derived hosted provenance.',
         schema: 'RulebookVersionSchemaReferencesResponse',
       },
       ...errors(400, 404, 500, 503),

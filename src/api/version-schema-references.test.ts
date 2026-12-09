@@ -13,15 +13,36 @@ import { createApp } from '../app'
 import { credentialSchemaDocumentUrl, sha256Sri } from '../public-urls'
 import { provisionProvider } from '../registry/bootstrap'
 import { createRegistryFixture, type RegistryFixture } from '../registry/test-support'
-import type { CredentialSchemaDocument } from '../registry/types'
+import type {
+  AuthenticatedActor,
+  CredentialSchemaDocument,
+  TrustAuthority,
+} from '../registry/types'
 
 const PUBLIC_BASE_URL = 'https://schemas.example'
 
 const JSON_SCHEMA_TEXT =
   '{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","required":["family_name"],"properties":{"family_name":{"type":"string"}}}'
 
+const AUTHORITIES: readonly TrustAuthority[] = [
+  {
+    frameworkType: 'etsi_tl',
+    value: 'https://lists.example.org/pid-lote',
+    isLOTE: true,
+  },
+  {
+    frameworkType: 'aki',
+    value: 'AAECAwQFBgcICQoLDA0ODw',
+  },
+  {
+    frameworkType: 'openid_federation',
+    value: 'https://federation.example.org/entities/pid-issuer',
+  },
+]
+
 let fixture: RegistryFixture | undefined
 let app: Hono
+let writer: AuthenticatedActor
 let providerId: string
 let rulebookId: string
 let versionDigest: string
@@ -40,6 +61,7 @@ beforeAll(async () => {
     publicationAuthority: 'provenance-provider',
   })
   providerId = provisioned.provider.id
+  writer = provisioned.actor
   hostedDocument = await fixture.registry.registerCredentialSchemaDocument(provisioned.actor, {
     kind: 'json_schema_2020_12',
     bytes: new TextEncoder().encode(JSON_SCHEMA_TEXT),
@@ -58,6 +80,7 @@ beforeAll(async () => {
         attestationLoS: 'iso_18045_high',
         bindingType: 'cryptographic',
         supportedFormats: ['dc+sd-jwt', 'mso_mdoc'],
+        trustedAuthorities: [...AUTHORITIES],
       },
     ],
   })
@@ -176,6 +199,7 @@ describe('hosted schema provenance projections', () => {
         publishedAt: string | null
         attestations: readonly {
           name: string
+          trustedAuthorities: readonly TrustAuthority[]
           schemaReferences: readonly {
             formatIdentifier: string
             uri: string
@@ -197,6 +221,9 @@ describe('hosted schema provenance projections', () => {
     expect(body.data.publishedAt).not.toBeNull()
     expect(body.data.attestations).toHaveLength(1)
     expect(body.data.attestations[0]?.name).toBe('Person Identification Data')
+    // The frozen snapshot's declarations are part of the inspection response,
+    // with the explicit list kind and no member on the other two models.
+    expect(body.data.attestations[0]?.trustedAuthorities).toEqual(AUTHORITIES)
 
     const references = body.data.attestations[0]?.schemaReferences ?? []
     expect(references.find((reference) => reference.uri === hostedUri)?.hostedSchema?.id).toBe(
@@ -237,5 +264,85 @@ describe('hosted schema provenance projections', () => {
       body.data.attestations[0]?.schemaReferences.find((reference) => reference.uri === hostedUri)
         ?.hostedSchema,
     ).toBeNull()
+  })
+
+  test('freezes the inherited authority while the reopened working copy gains another', async () => {
+    const registry = fixture!.registry
+    const created = registry.createRulebook(writer, {
+      name: 'Next Version Rulebook',
+      applicableSpec: 'ts11@1.0.1',
+      attestations: [
+        {
+          name: 'Person Identification Data',
+          attestationLoS: 'iso_18045_high',
+          bindingType: 'key',
+          supportedFormats: ['dc+sd-jwt'],
+          trustedAuthorities: [AUTHORITIES[0]!, AUTHORITIES[1]!],
+        },
+      ],
+    })
+    registry.createRulebookVersion(writer, created.id, { version: '1.0' })
+    registry.publishRulebookVersion(writer, created.id, '1.0')
+
+    // The next-version flow freezes the inherited declarations and reopens the
+    // working copy; the provider then adds a TS 119 612 Trusted List.
+    registry.createRulebookVersion(writer, created.id, { version: '1.1.0' })
+    const added: TrustAuthority = {
+      frameworkType: 'etsi_tl',
+      value: 'https://lists.example.org/pid-trusted-list',
+      isLOTE: false,
+    }
+    registry.replaceDraftContent(writer, created.id, {
+      name: 'Next Version Rulebook',
+      applicableSpec: 'ts11@1.0.1',
+      attestations: [
+        {
+          name: 'Person Identification Data',
+          attestationLoS: 'iso_18045_high',
+          bindingType: 'key',
+          supportedFormats: ['dc+sd-jwt'],
+          trustedAuthorities: [AUTHORITIES[0]!, AUTHORITIES[1]!, added],
+        },
+      ],
+    })
+
+    const draft = await app.request(`/api/v1/rulebooks/${created.id}/draft`)
+    expect(draft.status).toBe(200)
+    const draftBody = await json<{
+      data: {
+        attestations: readonly { trustedAuthorities: readonly TrustAuthority[] }[]
+      }
+    }>(draft)
+    expect(draftBody.data.attestations[0]?.trustedAuthorities).toEqual([
+      AUTHORITIES[0]!,
+      AUTHORITIES[1]!,
+      added,
+    ])
+
+    // The published 1.0 snapshot keeps exactly the inherited declarations.
+    const published = await app.request(
+      `/api/v1/rulebooks/${created.id}/versions/1.0/schema-references`,
+    )
+    expect(published.status).toBe(200)
+    const publishedBody = await json<{
+      data: { attestations: readonly { trustedAuthorities: readonly TrustAuthority[] }[] }
+    }>(published)
+    expect(publishedBody.data.attestations[0]?.trustedAuthorities).toEqual([
+      AUTHORITIES[0]!,
+      AUTHORITIES[1]!,
+    ])
+
+    // The version frozen by the next-version flow also keeps the inherited set.
+    const inherited = await app.request(
+      `/api/v1/rulebooks/${created.id}/versions/1.1.0/schema-references`,
+    )
+    expect(inherited.status).toBe(200)
+    const inheritedBody = await json<{
+      data: { attestations: readonly { trustedAuthorities: readonly TrustAuthority[] }[] }
+    }>(inherited)
+    expect(inheritedBody.data.attestations[0]?.trustedAuthorities).toEqual([
+      AUTHORITIES[0]!,
+      AUTHORITIES[1]!,
+    ])
   })
 })

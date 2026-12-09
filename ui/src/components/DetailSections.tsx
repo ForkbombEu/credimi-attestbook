@@ -17,6 +17,7 @@ import {
   type ReferenceWithHostedSchema,
 } from '../detail'
 import { AppLink, PLAYGROUND_PATH } from '../router'
+import { trustAuthorityTypeLabel } from '../trust-authority'
 import type { HostedSchema, SchemaReference, VersionSchemaReferences } from '../types'
 
 import { Alert } from './Alert'
@@ -485,31 +486,62 @@ function VersionSchemaReferencesPanel({
   }
 
   const { data } = state
+  const authorityCount = data.attestations.reduce(
+    (total, attestation) => total + attestation.trustedAuthorities.length,
+    0,
+  )
   const referenceCount =
     data.schemaReferences.length +
     data.attestations.reduce((total, attestation) => total + attestation.schemaReferences.length, 0)
   return (
     <div className="version-references">
-      <h3 className="version-references__title">Schema references in version {data.version}</h3>
+      <h3 className="version-references__title">References in version {data.version}</h3>
       <p className="version-references__pin">
         Exact frozen version <span className="data">{data.version}</span> · SHA-256{' '}
         <span className="data" title={data.contentDigest}>
           {formatDigest(data.contentDigest)}
         </span>
       </p>
-      {referenceCount === 0 ? (
-        <p className="muted">No schema references are recorded in this version.</p>
+      {authorityCount === 0 ? null : (
+        <p className="version-references__declaration-note">
+          Trust authorities are the declarations frozen in this version. AttestBook does not fetch
+          them, approve a list or validate an issuer from them.
+        </p>
+      )}
+      {authorityCount === 0 && referenceCount === 0 ? (
+        <p className="muted">No references are recorded in this version.</p>
       ) : null}
       {data.attestations.map((attestation) =>
+        attestation.trustedAuthorities.length === 0 &&
         attestation.schemaReferences.length === 0 ? null : (
           <div className="version-references__group" key={attestation.name}>
             <h4>{attestation.name}</h4>
-            <SchemaReferenceTable
-              rows={versionRows(attestation.schemaReferences)}
-              attestations={[]}
-              showAttestation={false}
-              caption={`Schema references for ${attestation.name} in version ${data.version}`}
-            />
+            {attestation.trustedAuthorities.length === 0 ? null : (
+              <div className="version-references__authorities">
+                <h5>Trust authorities</h5>
+                <ul
+                  className="version-authority-list"
+                  aria-label={`Trust authorities for ${attestation.name} in version ${data.version}`}
+                >
+                  {attestation.trustedAuthorities.map((authority, index) => (
+                    <li key={`${authority.frameworkType}-${authority.value}-${index}`}>
+                      <span className="version-authority-list__type">
+                        {trustAuthorityTypeLabel(authority)}
+                      </span>
+                      <span className="data version-authority-list__value">{authority.value}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {attestation.schemaReferences.length === 0 ? null : (
+              <SchemaReferenceTable
+                rows={versionRows(attestation.schemaReferences)}
+                attestations={[]}
+                showAttestation={false}
+                caption={`Schema references for ${attestation.name} in version ${data.version}`}
+              />
+            )}
           </div>
         ),
       )}

@@ -680,6 +680,7 @@ export function RulebookDraftEditorPage({
               disabled={readOnly || !parsed.ok}
               csrfToken={csrfToken}
               hostedSchemas={hostedSchemas}
+              diagnostics={validation?.diagnostics ?? []}
               onDocumentChange={handleDocumentChange}
               onSessionExpired={() => {
                 setSessionExpired(true)

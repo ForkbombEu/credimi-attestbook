@@ -384,6 +384,21 @@ describe('hosted and external schema provenance', () => {
             attestations: [
               {
                 name: 'Person Identification Data',
+                trustedAuthorities: [
+                  {
+                    frameworkType: 'etsi_tl',
+                    value: 'https://lists.example.org/pid-lote',
+                    isLOTE: true,
+                  },
+                  {
+                    frameworkType: 'aki',
+                    value: 'AAECAwQFBgcICQoLDA0ODw',
+                  },
+                  {
+                    frameworkType: 'openid_federation',
+                    value: 'https://federation.example.org/entities/pid-issuer',
+                  },
+                ],
                 schemaReferences: [
                   {
                     formatIdentifier: 'dc+sd-jwt',
@@ -412,9 +427,22 @@ describe('hosted and external schema provenance', () => {
       }),
     )
 
-    expect(await screen.findByText('Schema references in version 1.0')).toBeInTheDocument()
+    expect(await screen.findByText('References in version 1.0')).toBeInTheDocument()
     expect(screen.getByText(/Exact frozen version/)).toBeInTheDocument()
     expect(screen.getAllByText(`${'a'.repeat(16)}…`).length).toBeGreaterThan(0)
+    // The frozen trust-authority declarations are shown read-only and name
+    // their model, with the explicit ETSI list kind.
+    expect(screen.getByRole('heading', { name: 'Trust authorities', level: 5 })).toBeVisible()
+    expect(screen.getByText('List of Trusted Entities (ETSI TS 119 602)')).toBeVisible()
+    expect(screen.getByText('X.509 Authority Key Identifier')).toBeVisible()
+    expect(screen.getByText('OpenID Federation')).toBeVisible()
+    expect(screen.getByText('https://lists.example.org/pid-lote')).toBeVisible()
+    expect(screen.getByText('AAECAwQFBgcICQoLDA0ODw')).toBeVisible()
+    expect(screen.getByText('https://federation.example.org/entities/pid-issuer')).toBeVisible()
+    expect(
+      screen.getByText(/does not fetch them, approve a list or validate an issuer/),
+    ).toBeVisible()
+    expect(screen.queryByRole('button', { name: /trust authority/i })).not.toBeInTheDocument()
     expect(
       screen.getAllByRole('link', {
         name: /Download the JSON Schema 2020-12 document for dc\+sd-jwt/,
@@ -446,7 +474,7 @@ describe('hosted and external schema provenance', () => {
     expect(alert).toHaveTextContent('The version schema references could not be read.')
 
     await user.click(within(alert).getByRole('button', { name: 'Retry' }))
-    expect(await screen.findByText('Schema references in version 1.0')).toBeInTheDocument()
+    expect(await screen.findByText('References in version 1.0')).toBeInTheDocument()
     expect(attempts).toBe(2)
   })
 })

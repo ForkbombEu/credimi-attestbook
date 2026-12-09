@@ -206,6 +206,7 @@ export function createFakeApi(dataset: CatalogDataset = SAMPLE_DATASET): Catalog
         publishedAt: record.publishedAt,
         attestations: (dataset.attestations[rulebookId] ?? []).map((attestation) => ({
           name: attestation.name,
+          trustedAuthorities: [],
           schemaReferences: references
             .filter((reference) => reference.attestationId === attestation.id)
             .map(toVersionReference),
