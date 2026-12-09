@@ -274,7 +274,8 @@ external references.
 Migration `0013_legacy_schema_identities` only adds the append-only legacy mapping table and
 its triggers. It does not alter an artifact, a snapshot byte or a version row. New snapshots
 carry `attestations[].schemaId`; an older snapshot keeps its exact bytes and is mapped on the
-first backfill when the match is unambiguous (§6.10).
+first backfill when the match is unambiguous (§6.10). A draft version frozen before the change
+must be refreshed before it can be published (§6.10 upgrade note).
 
 ## 3. Stable identifiers
 
@@ -791,6 +792,12 @@ when exactly one attestation type with the same name still exists in the ruleboo
 copy. A renamed, removed or otherwise ambiguous legacy type stays unmapped and is left out
 with a diagnostic; it is never given a guessed UUID. The public catalogue reads the durable
 mapping only and never the mutable working copy.
+
+**Upgrade note.** A draft version frozen before this change has no `schemaId` in its stored
+snapshot bytes. Because a new snapshot always freezes the identity, such a draft no longer
+matches the current working-copy bytes and publishing it fails the existing stale-snapshot
+check until the provider refreshes it. `Refresh` re-freezes the same version label with the
+identity; published and historical artifacts are never rewritten.
 
 **Rulebook link.** `SchemaMeta.rulebookURI` is the frozen snapshot's `sourceUrl` when that is
 a valid absolute `http(s)` URI. Otherwise it is AttestBook's own human-readable rulebook view

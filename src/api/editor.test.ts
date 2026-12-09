@@ -214,6 +214,41 @@ describe('draft editor write API', () => {
     expect(fixture?.registry.listAttestations(rulebookId)[0]?.id).toBe(attestation.id)
   })
 
+  test('renames by id and adds a new type under the old name through the API', async () => {
+    const { app, rulebookId, token } = setup()
+    const before = await app.request(`/api/v1/rulebooks/${rulebookId}/draft`)
+    const beforeBody = await json<{ data: DraftRulebookResource }>(before)
+    const attestation = beforeBody.data.attestations[0]
+    if (attestation === undefined) {
+      throw new Error('expected the seeded attestation type')
+    }
+    const template = SAVE_BODY.attestations[0]
+    if (template === undefined) {
+      throw new Error('expected the save template attestation')
+    }
+
+    // The first input renames the existing type and keeps its id; the second
+    // is a new type that reuses the old name and must receive a fresh id.
+    const response = await app.request(`/api/v1/rulebooks/${rulebookId}/draft`, {
+      method: 'PUT',
+      headers: headers(token),
+      body: JSON.stringify({
+        ...SAVE_BODY,
+        attestations: [
+          { ...template, id: attestation.id, name: 'Renamed Identification Data' },
+          { ...template, name: 'Person Identification Data' },
+        ],
+      }),
+    })
+    expect(response.status).toBe(200)
+    const body = await json<{ data: DraftRulebookResource }>(response)
+    assertSchema('DraftRulebookResponse', body)
+    expect(body.data.attestations).toHaveLength(2)
+    const ids = body.data.attestations.map((entry) => entry.id)
+    expect(new Set(ids).size).toBe(2)
+    expect(ids).toContain(attestation.id)
+  })
+
   test('creates a draft with rulebook-level schema references in one call', async () => {
     const { app, token } = setup()
     const response = await app.request('/api/v1/rulebooks', {

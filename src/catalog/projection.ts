@@ -193,7 +193,22 @@ export function projectRulebookVersion(input: ProjectVersionInput): {
   }
 
   for (const attestation of document.attestations) {
-    const schemaId = attestation.schemaId ?? legacySchemaId(attestation.name)
+    let schemaId: string | null
+    try {
+      schemaId = attestation.schemaId ?? legacySchemaId(attestation.name)
+    } catch {
+      // A malformed stored name or another rejected lookup input must not hide
+      // every other rulebook's published entries.
+      issues.push({
+        ...base,
+        attestationName: attestation.name,
+        code: 'legacy_identity_lookup_failed',
+        message:
+          'The durable legacy schema identity could not be looked up for this attestation type, so it is left out of the public catalogue.',
+        path: 'attestations',
+      })
+      continue
+    }
     if (schemaId === null || !isSchemaId(schemaId)) {
       issues.push({
         ...base,

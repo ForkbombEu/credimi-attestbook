@@ -441,6 +441,36 @@ describe('published TS11 schema catalogue projection', () => {
     expect(result.issues.map((issue) => issue.code)).toContain('missing_schema_identity')
   })
 
+  test('keeps other entries when one legacy identity lookup is rejected', () => {
+    setup()
+    const owner = provider('legacy-lookup')
+    publish(fixture!.registry, owner.actor, rulebookInput())
+    const legacyRulebook = fixture!.registry.createRulebook(owner.actor, {
+      name: 'Legacy Rulebook',
+      applicableSpec: 'ts11@1.0.1',
+    })
+    insertLegacyPublishedVersion(fixture!, legacyRulebook.id, '1.0.0', {
+      // A stored name longer than the registry bound makes the durable lookup
+      // itself reject it; the other published rulebook must still be served.
+      name: 'X'.repeat(201),
+      attestationLoS: 'iso_18045_high',
+      bindingType: 'key',
+      supportedFormats: ['dc+sd-jwt'],
+      schemaReferences: [
+        {
+          formatIdentifier: 'dc+sd-jwt',
+          uri: 'https://issuer.example.org/schemas/legacy.json',
+          integrity: null,
+        },
+      ],
+    })
+
+    const result = catalog().list()
+    expect(result.entries).toHaveLength(1)
+    expect(result.entries[0]?.attestationName).toBe('Person Identification Data')
+    expect(result.issues.map((issue) => issue.code)).toContain('legacy_identity_lookup_failed')
+  })
+
   test('findById only returns a published entry for a valid UUID', () => {
     setup()
     const owner = provider('lookup')

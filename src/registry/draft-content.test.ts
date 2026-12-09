@@ -283,6 +283,96 @@ describe('draft working-copy replacement', () => {
     )
   })
 
+  test('renames by id and adds a new type under the old name in one save', () => {
+    setup()
+    const owner = provision('rename-and-add')
+
+    const run = (reverse: boolean) => {
+      const rulebook = seedDraft(fixture!.registry, owner.actor)
+      const before = fixture!.registry.getDraftContent(rulebook.id).attestations[0]
+      if (before === undefined) {
+        throw new Error('expected the seeded attestation type')
+      }
+      fixture!.registry.addSchemaReference(owner.actor, rulebook.id, {
+        formatIdentifier: 'dc+sd-jwt',
+        uri: 'https://issuer.example.org/schemas/original',
+        attestationId: before.id,
+      })
+      const originalReference = fixture!.registry
+        .listSchemaReferences(rulebook.id)
+        .find((reference) => reference.attestationId === before.id)
+      if (originalReference === undefined) {
+        throw new Error('expected the seeded schema reference')
+      }
+
+      const renamed = {
+        id: before.id,
+        name: 'Renamed Attestation',
+        attestationLoS: before.attestationLoS,
+        bindingType: before.bindingType,
+        supportedFormats: [...before.supportedFormats],
+        schemaReferences: [
+          {
+            formatIdentifier: 'dc+sd-jwt',
+            uri: 'https://issuer.example.org/schemas/original',
+          },
+        ],
+      }
+      const added = {
+        name: 'Original Attestation',
+        attestationLoS: 'iso_18045_moderate',
+        bindingType: 'claim',
+        supportedFormats: [...before.supportedFormats],
+        schemaReferences: [
+          {
+            formatIdentifier: 'dc+sd-jwt',
+            uri: 'https://issuer.example.org/schemas/added',
+          },
+        ],
+      }
+      const saved = fixture!.registry.replaceDraftContent(owner.actor, rulebook.id, {
+        name: rulebook.name,
+        description: rulebook.description,
+        sourceUrl: rulebook.sourceUrl,
+        applicableSpec: rulebook.applicableSpec,
+        attestations: reverse ? [added, renamed] : [renamed, added],
+      })
+
+      const savedRenamed = saved.attestations.find(
+        (attestation) => attestation.name === 'Renamed Attestation',
+      )
+      const savedAdded = saved.attestations.find(
+        (attestation) => attestation.name === 'Original Attestation',
+      )
+      expect(savedRenamed?.id).toBe(before.id)
+      expect(savedAdded?.id).toBeDefined()
+      expect(savedAdded?.id).not.toBe(before.id)
+
+      // The new type gets its own schema-reference row; it must not reuse the
+      // renamed type's reference just because the old name matched.
+      const addedReference = saved.schemaReferences.find(
+        (reference) => reference.attestationId === savedAdded?.id,
+      )
+      expect(addedReference?.uri).toBe('https://issuer.example.org/schemas/added')
+      expect(addedReference?.id).not.toBe(originalReference.id)
+
+      fixture!.registry.createRulebookVersion(owner.actor, rulebook.id, { version: '1.0.0' })
+      const content = fixture!.registry.getRulebookVersionContent(rulebook.id, '1.0.0')
+      if (content === null) {
+        throw new Error('expected the frozen snapshot')
+      }
+      const snapshot = JSON.parse(Buffer.from(content.bytes).toString('utf8')) as {
+        attestations: { name: string; schemaId?: string }[]
+      }
+      const schemaIds = snapshot.attestations.map((attestation) => attestation.schemaId)
+      expect(schemaIds).toContain(before.id)
+      expect(new Set(schemaIds).size).toBe(2)
+    }
+
+    run(false)
+    run(true)
+  })
+
   test('preserves unchanged internal metadata and row identity across a save', () => {
     const { registry } = setup()
     const provider = provision('one')

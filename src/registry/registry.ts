@@ -425,28 +425,46 @@ export class Registry {
 
     const attestationInputs = input.attestations ?? []
     assertArray(attestationInputs, 'attestations', MAX_ATTESTATIONS_PER_RULEBOOK)
-    const previousAttestationIds: Array<string | undefined> = []
+    // Resolve explicit identities in a first pass. A type renamed away by id is
+    // then unavailable to the name fallback of another input, so the same save
+    // can add a new type under the old name without colliding with the renamed
+    // one. The returned normalized id is reused by the mapping pass.
+    const claimedIdsByIndex = new Map<number, string>()
     const claimedAttestationIds = new Set<string>()
+    attestationInputs.forEach((attestationInput, index) => {
+      if (attestationInput.id === undefined) {
+        return
+      }
+      const providedId = requireIdentifier(attestationInput.id, `attestations[${index}].id`)
+      if (claimedAttestationIds.has(providedId)) {
+        throw invalidInput(`attestations[${index}].id repeats the attestation id "${providedId}"`)
+      }
+      if (!previousAttestationsById.has(providedId)) {
+        throw invalidInput(
+          `attestations[${index}].id does not identify an attestation type in this rulebook`,
+        )
+      }
+      claimedAttestationIds.add(providedId)
+      claimedIdsByIndex.set(index, providedId)
+    })
+
+    const previousAttestationIds: Array<string | undefined> = []
     const attestations = attestationInputs.map((attestationInput, index) => {
       const built = this.buildAttestation(existing.id, attestationInput, index, at)
       // An explicit id names an existing attestation type in this rulebook and
       // keeps its identity across a rename (#168). It can never select or mint
       // a new public schema id: an unknown or foreign id is invalid input.
       let previous: AttestationType | undefined
-      if (attestationInput.id !== undefined) {
-        const providedId = requireIdentifier(attestationInput.id, `attestations[${index}].id`)
-        if (claimedAttestationIds.has(providedId)) {
-          throw invalidInput(`attestations[${index}].id repeats the attestation id "${providedId}"`)
-        }
-        claimedAttestationIds.add(providedId)
+      const providedId = claimedIdsByIndex.get(index)
+      if (providedId !== undefined) {
         previous = previousAttestationsById.get(providedId)
-        if (previous === undefined) {
-          throw invalidInput(
-            `attestations[${index}].id does not identify an attestation type in this rulebook`,
-          )
-        }
       } else {
-        previous = previousAttestationsByName.get(built.name)
+        const byName = previousAttestationsByName.get(built.name)
+        // A type explicitly claimed by id elsewhere in this request (for
+        // example, renamed away) is not available to the name fallback; this
+        // input is a new type and receives a fresh identity.
+        previous =
+          byName !== undefined && !claimedAttestationIds.has(byName.id) ? byName : undefined
       }
       previousAttestationIds[index] = previous?.id
       if (previous === undefined) {
