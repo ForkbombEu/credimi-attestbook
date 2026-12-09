@@ -49,6 +49,7 @@ export const API_ERROR_CODES = [
   'public_base_url_unavailable',
   'validation_unavailable',
   'fixture_unavailable',
+  'trust_list_suggestions_unavailable',
   'internal_error',
 ] as const
 

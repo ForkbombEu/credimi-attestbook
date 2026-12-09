@@ -13,7 +13,7 @@ import { OPENAPI_COMPONENTS, componentJsonSchema } from './schemas'
 export const OPENAPI_VERSION = '3.1.0'
 
 /** Version of the API contract document itself. */
-export const API_CONTRACT_VERSION = '1.19.0'
+export const API_CONTRACT_VERSION = '1.20.0'
 
 /** URL prefix that carries the product API's major version. */
 export const API_VERSION_PREFIX = '/api/v1'
@@ -89,6 +89,11 @@ const TAG_DESCRIPTIONS: readonly { readonly name: string; readonly description: 
     name: 'catalog',
     description:
       'TS11 catalogue response signing and the public verification keys that clients use with the `x-jku-url` response header. The response-signing module fixes `iss` and the JWKS URL to the configured public origin; request host and forwarding headers never select them. The catalogue list and detail data routes are a separate slice; this tag documents only the key-discovery endpoint.',
+  },
+  {
+    name: 'editor',
+    description:
+      'Authenticated, same-origin editor affordances that help a provider author a rulebook. Trusted List and LoTE suggestions merge public published references, the caller’s own draft references and the configured Credimi Publisher test catalog under server-side time, size, fan-out and cache bounds; they are references only and never fetch a provider-entered URL or establish signer trust.',
   },
   {
     name: 'subscriptions',

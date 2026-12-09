@@ -79,7 +79,12 @@ Implemented and exposed by this slice:
   from UI assets bundled with the application and reads the canonical same-origin
   `/openapi.json` at runtime. It documents the product API only, adds no route schema and
   is not the TS11 catalogue API (added by
-  [issue #126](https://github.com/ForkbombEu/credimi-attestbook/issues/126)).
+  [issue #126](https://github.com/ForkbombEu/credimi-attestbook/issues/126));
+- the authenticated, cookie-same-origin editor suggestion endpoint
+  `GET /api/v1/editor/trust-list-suggestions`, which merges public published AttestBook
+  references, the caller's own draft references and the configured Credimi Publisher test
+  catalog under bounded match, dedupe, ordering and size rules (added by
+  [issue #165](https://github.com/ForkbombEu/credimi-attestbook/issues/165)).
 
 The public API is the integration boundary for Credimi. The standalone adapter documented in
 [`docs/credimi-integration.md`](credimi-integration.md) (issue #49) consumes these routes only:
@@ -176,6 +181,7 @@ in Phase 1.
 | `GET` | `/api/v1/rulebooks/{rulebookId}/draft` | no | `200` | The draft working copy as one editable document (metadata, attestation types with trust-authority declarations and references, rulebook-level references). |
 | `PUT` | `/api/v1/rulebooks/{rulebookId}/draft` | yes | `200` | Full replacement of the owning provider's draft working copy. `409 immutable` for a published/historical rulebook; frozen version snapshots and artifacts are never changed. An attestation matched by name whose input omits `trustedAuthorities` keeps the stored set; an explicit array replaces it. |
 | `POST` | `/api/v1/rulebooks/validate-draft` | no | `200` | Read-only live validation of an unsaved draft document: structural findings plus TS11 v1.0.1 adapter findings and explicit limitations. |
+| `GET` | `/api/v1/editor/trust-list-suggestions?q={text}&limit={n}` | yes | `200` | Bounded Trusted List and LoTE URL suggestions for the editor: public published references, the caller's own drafts (never another provider's, with no ownership metadata) and the configured Credimi Publisher test catalog. `q` matches the display label and exact URL case-insensitively; `limit` defaults to 10 (maximum 20). Publisher entries carry `testSource: true`, broken publications are labelled `fixture` and sorted behind regular matches, and `publisher.status` reports `ok`/`unavailable`/`not_configured`. The response is `Cache-Control: no-store`; no provider-entered URL is fetched. |
 | `GET` | `/api/v1/rulebooks/{rulebookId}/attestations` | no | `200` | Attestation types of the working copy, each with its trust-authority declarations and schema references. |
 | `GET` | `/api/v1/rulebooks/{rulebookId}/schema-references` | no | `200` | Every schema reference of the working copy, including rulebook-level references. |
 | `GET` | `/api/v1/rulebooks/{rulebookId}/versions` | no | `200` | Draft, published and historical versions in creation order. |
@@ -1450,6 +1456,104 @@ curl --fail "https://attestbook.example/api/v1/.well-known/jwks.json"
   ]
 }
 ```
+
+### 3.17 Trusted List and LoTE editor suggestions
+
+Issue #165 adds a read-only editor affordance that helps a provider fill an `etsi_tl` trust
+authority without retyping a URL or guessing a list kind:
+
+```http
+GET /api/v1/editor/trust-list-suggestions?q=eaa&limit=10
+Authorization: Bearer <provider token>
+```
+
+The route is protected by the normal dual credential boundary: a provider bearer token or the
+administrator browser-session cookie resolves to the same provider actor. A cookie-authenticated
+read must also be same-origin (`Sec-Fetch-Site`/`Origin`); a cross-site cookie request answers
+`403 forbidden`. The response is never cached (`Cache-Control: no-store`) and carries only a
+bounded set:
+
+```json
+{
+  "data": [
+    {
+      "label": "UAT EAA Trust Rulebook — EAA",
+      "url": "https://uat.example.org/lists/eaa-trusted-list.xml",
+      "kind": "etsi_ts119612_tl",
+      "source": "published_rulebook",
+      "testSource": false,
+      "fixture": false,
+      "rulebookId": "…",
+      "rulebookName": "UAT EAA Trust Rulebook"
+    },
+    {
+      "label": "UAT Fixture JSON LoTE",
+      "url": "http://127.0.0.1:3011/lists/uat_fixture_json_lote/latest/lote.jades",
+      "kind": "etsi_ts119602_lote",
+      "source": "publisher",
+      "testSource": true,
+      "fixture": false
+    }
+  ],
+  "publisher": { "status": "ok" }
+}
+```
+
+**Sources.** `source` is `published_rulebook`, `own_draft` or `publisher`:
+
+- `published_rulebook` reads every immutable `published` and still-public `historical`
+  version snapshot across the deployment, so superseding a version does not remove its
+  reference. The label combines the frozen rulebook name and attestation name, and the row
+  may carry the public `rulebookId`/`rulebookName`.
+- `own_draft` reads the authenticated provider's own draft working copies only. Another
+  provider's unpublished draft is never read, and a draft-row result deliberately carries no
+  `rulebookId`, rulebook name or provider ownership metadata, so a caller cannot use the
+  endpoint to discover whose draft contains a URL.
+- `publisher` reads the Credimi Publisher catalog configured by
+  `TRUST_LIST_PUBLISHER_ORIGIN`. It is a test source: `testSource: true` states that catalog
+  metadata does not establish signer trust, and an intentionally broken publication is
+  labelled with `fixture: true` and the manifest's documented
+  `fixture.fixtureMode: "intentionally-broken"` metadata. Only a correctly identified XML
+  Trusted List or JSON LoTE with a supported signed-artifact URL is included; a pilot or
+  otherwise unmapped artifact profile is left out and manual URL entry stays available.
+
+**Kinds and exact URLs.** `kind` is `etsi_ts119612_tl` for an ETSI TS 119 612 Trusted List
+(`isLOTE: false`) or `etsi_ts119602_lote` for an ETSI TS 119 602 List of Trusted Entities
+(`isLOTE: true`). Stored AttestBook references are returned verbatim, as the #163 validation
+normalized them. Publisher suggestions always use the stable latest distribution URL, so a
+version rollover does not change the reference the editor stores:
+
+- TS 119 612: `<origin>/lists/<listKey>/latest/trusted-list.xml`
+- TS 119 602: `<origin>/lists/<listKey>/latest/lote.jades`
+
+**Matching, dedupe and order.** `q` is a case-insensitive substring match over the display
+label and the exact URL; an empty `q` returns the bounded default set. Equivalent
+`(exact URL, kind)` pairs are deduplicated after a deterministic sort, which prefers a public
+AttestBook reference over a draft reference and a Publisher entry, and labels ties by
+label/URL/kind. Non-fixture matches always precede fixture matches. `limit` defaults to 10 and
+is capped at 20.
+
+**Publisher read and failure behavior.** The origin is deployment configuration, never request
+input. The client contacts only `GET /api/v1/lists`, `GET /api/v1/lists/{listKey}` and
+`GET /api/v1/lists/{listKey}/versions/{sequence}/manifest`; it never fetches an artifact or a
+provider-entered URL. It discovers the list family from the detail/manifest, not from the
+summary counters: the live catalog reports XML lists with `versionCount: 0` and
+`latestSequenceNumber: null` while the detail names `standard: "TS 119 612"` and lists the
+published versions. Each response is capped at 256 KiB under a 2 s per-request timeout and one
+4 s total deadline, fan-out is bounded to 24 keys at concurrency 6, and a successful catalog is
+cached for 5 s so a keystroke does not cause an upstream call per keystroke. An unavailable,
+slow, oversized or malformed catalog is contained: local suggestions are still returned and
+`publisher.status` is `unavailable`; when `TRUST_LIST_PUBLISHER_ORIGIN` is unset the status is
+`not_configured` and the endpoint is local-only.
+
+```bash
+curl --fail \
+  --header "Authorization: Bearer $TOKEN" \
+  "http://127.0.0.1:3000/api/v1/editor/trust-list-suggestions?q=eaa"
+```
+
+This endpoint is a reference lookup, not a trust evaluation or a fetch of any candidate URL;
+storing a suggestion does not make AttestBook trust the list's signer.
 
 ## 4. Errors
 

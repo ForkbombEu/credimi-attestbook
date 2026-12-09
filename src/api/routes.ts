@@ -83,6 +83,12 @@ import {
   type WebhookOutboxDispatcher,
 } from '../subscriptions'
 import {
+  DEFAULT_TRUST_LIST_SUGGESTION_LIMIT,
+  MAX_TRUST_LIST_SUGGESTION_LIMIT,
+  MAX_TRUST_LIST_SUGGESTION_QUERY_LENGTH,
+  type TrustListSuggestionService,
+} from '../suggestions'
+import {
   CREDENTIAL_VALIDATION_PATH,
   hostedSchemaDocumentId,
   parseValidateCredentialInput,
@@ -95,7 +101,7 @@ import {
 } from '../verifier'
 
 import { apiError } from './errors'
-import type { OpenApiComponentName } from './schemas'
+import type { OpenApiComponentName, TrustListSuggestionListResponseResource } from './schemas'
 import {
   assertVersionDocument,
   toAttestationResource,
@@ -152,6 +158,7 @@ export type ApiOperationId =
   | 'getRulebookDraft'
   | 'replaceRulebookDraft'
   | 'validateRulebookDraft'
+  | 'suggestTrustLists'
   | 'listRulebookAttestations'
   | 'listRulebookSchemaReferences'
   | 'listRulebookVersions'
@@ -236,6 +243,7 @@ export interface ApiRouteSpec {
     | 'captures'
     | 'verifiers'
     | 'subscriptions'
+    | 'editor'
   /**
    * `true` marks a protected operation: it accepts either an `Authorization:
    * Bearer` provider token or the administrator browser-session cookie. A
@@ -582,6 +590,46 @@ export const API_ROUTES: readonly ApiRouteSpec[] = [
         schema: 'DraftValidationResponse',
       },
       ...errors(400, 413, 500),
+    ],
+  },
+  {
+    operationId: 'suggestTrustLists',
+    method: 'get',
+    path: '/api/v1/editor/trust-list-suggestions',
+    summary: 'Suggest Trusted List and LoTE URLs',
+    description:
+      'Bounded, authenticated, cookie-same-origin editor suggestions of ETSI TS 119 612 Trusted List and TS 119 602 LoTE URLs. The result merges references from public published and still-public historical version snapshots across the deployment, the caller’s own draft working copy (never another provider’s, and with no rulebook or provider ownership metadata) and the configured Credimi Publisher catalog. The Publisher is a test source: its entries carry `testSource: true`, an explicitly broken publication is a labelled `fixture`, and catalog metadata never establishes signer trust. Matching is a case-insensitive substring over the display label and the exact URL; equivalent URL/kind pairs are deduplicated with regular matches before fixtures and a small `limit`. The Publisher read is best-effort under server-side time, size, fan-out and cache bounds; when it is unconfigured, unavailable or malformed, local suggestions are still returned and `publisher.status` reports the degradation. No provider-entered URL is fetched.',
+    tag: 'editor',
+    security: true,
+    parameters: [
+      {
+        name: 'q',
+        in: 'query',
+        required: false,
+        description:
+          'Case-insensitive text matched against the display label and the exact list URL; at most 200 characters. An empty value lists the bounded default set.',
+        schema: { type: 'string', maxLength: MAX_TRUST_LIST_SUGGESTION_QUERY_LENGTH },
+      },
+      {
+        name: 'limit',
+        in: 'query',
+        required: false,
+        description: 'Maximum suggestions to return (default 10, maximum 20).',
+        schema: {
+          type: 'integer',
+          minimum: 1,
+          maximum: MAX_TRUST_LIST_SUGGESTION_LIMIT,
+        },
+      },
+    ],
+    responses: [
+      {
+        status: 200,
+        description:
+          'A bounded suggestion set plus the Publisher source status (`ok`, `unavailable` or `not_configured`).',
+        schema: 'TrustListSuggestionListResponse',
+      },
+      ...errors(400, 401, 403, 500, 503),
     ],
   },
   {
@@ -1566,6 +1614,8 @@ export interface ApiDependencies {
    * routes answer `503`; request headers are never used as a fallback.
    */
   readonly publicBaseUrl?: string | null
+  /** Bounded editor Trusted List and LoTE suggestions (#165). */
+  readonly trustListSuggestions?: TrustListSuggestionService
 }
 
 export type ApiHandler = (context: Context) => Response | Promise<Response>
@@ -1614,6 +1664,17 @@ function requireWebhookOutbox(
     )
   }
   return dispatcher
+}
+
+function requireTrustListSuggestions(dependencies: ApiDependencies): TrustListSuggestionService {
+  if (dependencies.trustListSuggestions === undefined) {
+    throw apiError(
+      503,
+      'trust_list_suggestions_unavailable',
+      'Trusted List and LoTE suggestions are not configured on this server.',
+    )
+  }
+  return dependencies.trustListSuggestions
 }
 
 function requireCaptures(explorer: CaptureExplorer | undefined): CaptureExplorer {
@@ -2365,6 +2426,61 @@ function validateRulebookDraftHandler(): ApiHandler {
   return async (context) => {
     const report = validateDraftContent(await readJsonBody(context))
     return context.json({ data: report }, 200)
+  }
+}
+
+/**
+ * Bounded editor suggestions (#165). The actor is resolved by the shared
+ * protected-route boundary before this handler runs; a cookie-authenticated
+ * read must still be same-origin. The query is only matched against local
+ * suggestions and the configured publisher metadata, never fetched.
+ */
+function suggestTrustListsHandler(dependencies: ApiDependencies): ApiHandler {
+  return async (context) => {
+    const service = requireTrustListSuggestions(dependencies)
+    const actor = requireActor(context)
+    if (actor.authMethod === 'session') {
+      assertSameOrigin(context)
+    }
+    const rawQuery = context.req.query('q')
+    const query = rawQuery === undefined ? '' : rawQuery.trim()
+    if (query.length > MAX_TRUST_LIST_SUGGESTION_QUERY_LENGTH) {
+      throw invalidInput(`q must be at most ${MAX_TRUST_LIST_SUGGESTION_QUERY_LENGTH} characters`)
+    }
+    // Control characters have no place in a display match and can confuse logs.
+    if (
+      [...query].some((character) => {
+        const code = character.codePointAt(0) ?? 0
+        return code <= 0x1f || code === 0x7f
+      })
+    ) {
+      throw invalidInput('q must not contain control characters')
+    }
+    const limit = parsePositiveInteger(
+      context.req.query('limit'),
+      'limit',
+      DEFAULT_TRUST_LIST_SUGGESTION_LIMIT,
+      1,
+      MAX_TRUST_LIST_SUGGESTION_LIMIT,
+    )
+
+    const result = await service.suggest(actor, { query, limit })
+    const body: TrustListSuggestionListResponseResource = {
+      data: result.suggestions.map((suggestion) => ({
+        label: suggestion.label,
+        url: suggestion.url,
+        kind: suggestion.kind,
+        source: suggestion.source,
+        testSource: suggestion.testSource,
+        fixture: suggestion.fixture,
+        ...(suggestion.rulebookId === undefined ? {} : { rulebookId: suggestion.rulebookId }),
+        ...(suggestion.rulebookName === undefined ? {} : { rulebookName: suggestion.rulebookName }),
+      })),
+      publisher: { status: result.publisherStatus },
+    }
+    // Suggestions may include the caller's own unpublished draft references.
+    context.header('cache-control', 'no-store')
+    return context.json(body, 200)
   }
 }
 
@@ -3250,6 +3366,7 @@ export function createApiHandlers(
     getRulebookDraft: getRulebookDraftHandler(dependencies),
     replaceRulebookDraft: replaceRulebookDraftHandler(dependencies),
     validateRulebookDraft: validateRulebookDraftHandler(),
+    suggestTrustLists: suggestTrustListsHandler(dependencies),
     listRulebookAttestations: listRulebookAttestationsHandler(dependencies),
     listRulebookSchemaReferences: listRulebookSchemaReferencesHandler(dependencies),
     listRulebookVersions: listRulebookVersionsHandler(dependencies),
