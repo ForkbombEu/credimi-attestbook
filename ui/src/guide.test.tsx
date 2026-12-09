@@ -367,7 +367,8 @@ describe('product guide views', () => {
     expect(links.getByRole('link', { name: 'playground' })).toHaveAttribute('href', '/playground')
 
     // The guide names the standards/product boundary instead of claiming conformance.
-    expect(article).toHaveTextContent('not the TS11 catalogue API')
+    expect(article).toHaveTextContent('includes the TS11 catalogue list/detail reads')
+    expect(article).toHaveTextContent('never as a compliance claim')
     expect(article).toHaveTextContent('an overall PASS is not reachable')
     expect(article).toHaveTextContent('creating the next draft version reopens the working copy')
     expect(article).not.toHaveTextContent('that is edited reopens')

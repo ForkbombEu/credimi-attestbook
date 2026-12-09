@@ -153,9 +153,10 @@ write methods and Commission registration workflow are not part of it (`docs/sta
 - A rulebook's source URL is provenance, not publication authority, and the
   guide describes public reads only. Creating, editing, freezing or publishing a
   rulebook requires a provider credential.
-- This build does not implement the TS11 catalogue API or claim standards
-  conformance. Standards-facing checks are reported as adapter results and
-  limitations.
+- This build implements the TS11 catalogue read routes (`GET /api/v1/schemas`
+  and its detail read) but not catalogue writes or Commission registration, and
+  it makes no standards-conformance claim. Standards-facing checks are reported
+  as adapter results and limitations.
 
 ## Where this is documented
 
