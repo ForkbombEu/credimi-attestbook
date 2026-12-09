@@ -1769,6 +1769,30 @@ function optionalString(value: unknown, field: string): string | undefined {
 }
 
 /**
+ * Copies the authoring members of one `trustedAuthorities` array without
+ * accepting registry-internal or unrelated members. The registry validates the
+ * declared values and reports the invalid entry's path.
+ */
+function projectTrustedAuthorities(
+  value: unknown,
+  field: string,
+): readonly Record<string, unknown>[] {
+  if (!Array.isArray(value)) {
+    throw invalidInput(`${field} must be an array`)
+  }
+  return value.map((entry, index) => {
+    const record = requireRecord(entry, `${field}[${index}]`)
+    const projected: Record<string, unknown> = {}
+    for (const member of ['frameworkType', 'value', 'isLOTE'] as const) {
+      if (record[member] !== undefined) {
+        projected[member] = record[member]
+      }
+    }
+    return projected
+  })
+}
+
+/**
  * Copies only the public create fields. `metadata`, `provenance` and
  * `importKey` are registry-internal and cannot be injected by a caller.
  */
@@ -1793,6 +1817,12 @@ function parseCreateRulebookInput(body: unknown): CreateRulebookInput {
         if (attestation[field] !== undefined) {
           projected[field] = attestation[field]
         }
+      }
+      if (attestation.trustedAuthorities !== undefined) {
+        projected.trustedAuthorities = projectTrustedAuthorities(
+          attestation.trustedAuthorities,
+          `attestations[${index}].trustedAuthorities`,
+        )
       }
       const references = attestation.schemaReferences
       if (references !== undefined) {
@@ -1862,6 +1892,12 @@ function parseDraftContentInput(body: unknown): ReplaceDraftContentInput {
         if (attestation[field] !== undefined) {
           projected[field] = attestation[field]
         }
+      }
+      if (attestation.trustedAuthorities !== undefined) {
+        projected.trustedAuthorities = projectTrustedAuthorities(
+          attestation.trustedAuthorities,
+          `attestations[${index}].trustedAuthorities`,
+        )
       }
       const references = attestation.schemaReferences
       if (references !== undefined) {

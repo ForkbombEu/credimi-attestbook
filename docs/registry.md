@@ -196,6 +196,21 @@ The server opens the database and applies migrations at startup; the registry se
 wired into the versioned HTTP API described in [`docs/api.md`](api.md), and the service
 contract remains the seam the routes call.
 
+Implemented by #163 (`migrations/0012_trust_authorities.sql`):
+
+- an ordered, per-attestation `trustedAuthorities` collection in the draft working copy and
+  in each frozen version snapshot. All three TS11 v1.0.1 framework types are authored:
+  `etsi_tl` (a Trusted List URI with an explicit `isLOTE` choice), `aki` (a base64url X.509
+  Authority Key Identifier) and `openid_federation` (an Entity Identifier);
+- server-side syntax, cardinality, duplicate and sub-qualifier validation with the failing
+  entry's path; provider ownership is the same as every other attestation write;
+- deterministic snapshot serialization (authored order, fixed member order, omitted when
+  empty) so historical bytes and digests stay unchanged, and a read model that presents a
+  pre-feature snapshot without the member as an empty collection;
+- the same declarations in the TS11 `SchemaMeta` projection used by live authoring
+  validation, and in the public draft and frozen-version reads. Saving or rendering an
+  authority never fetches its URL and never evaluates issuer trust.
+
 ## 2. Storage engine and migrations
 
 The Phase 1 engine is one SQLite database file behind a repository/service boundary
@@ -300,6 +315,7 @@ stores three classes of data separately:
 | --- | --- | --- | --- |
 | `attestationLoS`, `bindingType`, `supportedFormats[]` | TS11/ETSI values (extensible data, D-5) | typed columns + JSON array | Yes, only through the standards adapter |
 | `schema_refs.format_identifier`, `uri`, `integrity` | TS11 `Schema` values / W3C SRI | typed columns | Yes, only through the standards adapter |
+| `attestations.trusted_authorities_json` | TS11 `TrustAuthority` declarations (authored product data) | ordered JSON array on the attestation row | Yes, only through the standards adapter |
 | `applicableSpec` (e.g. `ts11@1.0.1`) | AttestBook profile baseline | column | No: it identifies which profile a version is written against |
 | `sourceUrl`, `provenance_json` (rulebook and version) | AttestBook provenance | column / JSON | No |
 | `rulebooks.import_key`, provenance `contentFingerprint` | Import identity and change detection | column / JSON | No: import-internal product metadata |
@@ -438,8 +454,8 @@ consumers are not misled.
 
 The version's content is a deterministic JSON snapshot of the rulebook's content at freeze
 time: format marker, rulebook id, version label, profile (`specVersion`), name, description,
-source URL, attestation types with their schema references, and rulebook-level schema
-references. Internal metadata, provenance, provider identity and timestamps are deliberately
+source URL, attestation types with their trust-authority declarations and schema references,
+and rulebook-level schema references. Internal metadata, provenance, provider identity and timestamps are deliberately
 excluded from the bytes; they live on the row. The bytes have media type
 `application/vnd.attestbook.rulebook-version+json` and are stored once in `artifacts`, keyed by
 their lowercase hex SHA-256 digest (D-6). Because the serializer fixes field order, the same
@@ -693,13 +709,57 @@ revoked or stale-key subscription is not attempted. The notification never carri
 rulebook's working copy or any provider-internal data. See [`docs/api.md`](api.md) §3.15.2 and
 §3.15.3.
 
+### 6.10 Trust authorities in drafts and versions
+
+Issue #163 adds an ordered `trustedAuthorities` collection to every attestation type of the
+draft working copy and to the same attestation type in each frozen snapshot. An authority is
+product-authored reference data, not a trust decision: AttestBook stores and renders the
+declaration and never fetches the URL, downloads the list or evaluates the AKI.
+
+The authoring contract accepts zero or more entries per attestation type:
+
+| `frameworkType` | `value` | `isLOTE` |
+| --- | --- | --- |
+| `etsi_tl` | Absolute `http(s)` Trusted List URI, stored verbatim | Required boolean: `true` for ETSI TS 119 602 LoTE, `false` for ETSI TS 119 612 TL |
+| `aki` | Base64url X.509 Authority Key Identifier | Forbidden |
+| `openid_federation` | Absolute `https` Entity Identifier with a host and no query or fragment, stored verbatim | Forbidden |
+
+Validation is server-side and bounded (32 entries per attestation type, 2,048 characters per
+value). Trusted List URIs and Entity Identifiers are validated but stored exactly as authored:
+adding a trailing slash, lowering the host or percent-encoding a character would change the
+reference. Validation runs on the stored string itself (RFC 3986 syntax with a non-empty
+host); an Entity Identifier must also have no userinfo and no query or fragment component,
+including an empty one. Every failure names the entry, for example
+`attestations[0].trustedAuthorities[1].value must be a base64url X.509 Authority Key
+Identifier`. A repeated framework/value declaration is refused. An omitted array is an empty
+collection for a create or a newly matched attestation; on `replaceDraftContent` an
+attestation matched by name whose input omits the member keeps its stored authorities, so a
+legacy client that does not know the member cannot erase them. An explicit array replaces the
+set and `[]` clears it. Renaming the attestation creates a new row, so an omitted member
+starts empty.
+
+Freezing a version writes the declarations into that attestation type's snapshot in authored
+order with fixed member order. The member is omitted when the set is empty, which makes a new
+authority-free snapshot byte-identical to the pre-#163 shape and leaves every existing digest
+and export unchanged. Published and historical artifacts are never rewritten. A snapshot that
+predates the member is read as an empty collection by `parseRulebookVersionDocument`; the
+product snapshot and the TS11 `SchemaMeta` projection remain distinct representations. The
+editor projects the authored declarations into `trustedAuthorities` for TS11 vocabulary and
+sub-qualifier validation, but it does not produce or sign a standards catalogue response.
+
+Tests: `src/registry/trust-authorities.test.ts`, `src/api/trust-authorities.test.ts`,
+`src/editor/draft.test.ts`, `src/lifecycle/version-diff.test.ts`,
+`src/standards/ts11-codec.test.ts`, and the migration test in `src/db/migrations.test.ts`.
+
 ## 7. Validation and failure model
 
 Inputs are validated and bounded before SQL: non-empty trimmed text, maximum lengths, JSON
 objects only (with a serialized-size limit), `http(s)` URLs without embedded credentials,
-bounded unique string arrays and W3C SRI-shaped `integrity` values. URLs are stored in their
-parsed normal form (lowercase scheme/host, `parsed.href`), so a valid uppercase scheme cannot
-trip the database's case-sensitive URL check; the length limit is re-checked after
+bounded unique string arrays and W3C SRI-shaped `integrity` values. Trust authorities are
+bounded per attestation type, use the TS11 framework vocabulary and an explicit `isLOTE`
+choice for `etsi_tl`, accept base64url only for `aki`, and reject duplicates. URLs are stored
+in their parsed normal form (lowercase scheme/host, `parsed.href`), so a valid uppercase
+scheme cannot trip the database's case-sensitive URL check; the length limit is re-checked after
 percent-encoding expansion. Stored JSON metadata is a detached serialized copy, so a caller
 cannot mutate what was persisted afterwards. These are product safety limits, not a claim of
 TS11 conformance; the standards adapter remains the wire-profile validator, and SRI
@@ -723,6 +783,12 @@ Messages never include token values, hashes or raw payloads.
 
 The implementation is covered by real temporary SQLite files (not in-memory fakes):
 
+- `src/registry/trust-authorities.test.ts` — all three authority models and both list flags,
+  per-attestation isolation, invalid values and forbidden flags with entry paths,
+  cross-provider denial, restart persistence, draft omission semantics, version inheritance
+  and frozen-byte immutability.
+- `src/api/trust-authorities.test.ts` — the HTTP draft read/write contract, validation paths,
+  frozen-version content, exact legacy snapshot reads/exports and version comparison.
 - `src/db/migrations.test.ts` — migration from an empty
   database, idempotent re-run, checksum and unknown-version rejection, WAL/foreign-key
   enforcement, orphan/duplicate/malformed-row rejection, schema-level rejection of artifact

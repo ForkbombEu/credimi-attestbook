@@ -104,6 +104,82 @@ describe('live draft validation', () => {
     expect(paths(report)).toContain('attestations.0.schemaReferences.1.uri')
   })
 
+  test('accepts all three authored trust-authority models and both list flags', () => {
+    const report = validateDraftContent(
+      validDraft({
+        attestations: [
+          {
+            name: 'PID',
+            attestationLoS: 'iso_18045_high',
+            bindingType: 'key',
+            supportedFormats: ['dc+sd-jwt'],
+            trustedAuthorities: [
+              {
+                frameworkType: 'etsi_tl',
+                value: 'https://lists.example.org/lote.jws',
+                isLOTE: true,
+              },
+              {
+                frameworkType: 'etsi_tl',
+                value: 'https://lists.example.org/trusted-list.xml',
+                isLOTE: false,
+              },
+              { frameworkType: 'aki', value: 'AAECAwQFBgcICQoLDA0ODw' },
+              {
+                frameworkType: 'openid_federation',
+                value: 'https://federation.example.org/entities/issuer',
+              },
+            ],
+            schemaReferences: [
+              {
+                formatIdentifier: 'dc+sd-jwt',
+                uri: 'https://issuer.example.org/schemas/pid',
+                integrity: 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=',
+              },
+            ],
+          },
+        ],
+      }),
+    )
+
+    expect(report.valid).toBe(true)
+    expect(report.diagnostics).toEqual([])
+  })
+
+  test('reports a forbidden list flag on the invalid authority entry', () => {
+    const report = validateDraftContent(
+      validDraft({
+        attestations: [
+          {
+            ...(validDraft().attestations as Record<string, unknown>[])[0],
+            trustedAuthorities: [
+              { frameworkType: 'aki', value: 'AAECAwQFBgcICQoLDA0ODw', isLOTE: false },
+            ],
+          },
+        ],
+      }),
+    )
+
+    expect(report.valid).toBe(false)
+    expect(paths(report)).toContain('attestations.0.trustedAuthorities.0.isLOTE')
+  })
+
+  test('accepts a snapshot attestation that predates the authority member', () => {
+    const report = validateDraftContent(
+      validDraft({
+        attestations: [
+          {
+            ...(validDraft().attestations as Record<string, unknown>[])[0],
+            trustedAuthorities: undefined,
+          },
+        ],
+      }),
+    )
+
+    expect(report.valid).toBe(true)
+    expect(report.diagnostics).toEqual([])
+  })
+
   test('matches the save contract for a source URL containing a control character', () => {
     const report = validateDraftContent(
       validDraft({ sourceUrl: 'https://issuer.example.org/a\tb' }),

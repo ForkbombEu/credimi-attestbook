@@ -24,6 +24,7 @@ import {
   type SupportedProfile,
 } from '../standards'
 import { isRegistryError } from '../registry/errors'
+import { requireTrustAuthorities } from '../registry/trust-authorities'
 import {
   MAX_ATTESTATIONS_PER_RULEBOOK,
   MAX_NAME_LENGTH,
@@ -35,6 +36,7 @@ import {
   requireStringArray,
   requireText,
 } from '../registry/validation'
+import type { TrustAuthority } from '../registry/types'
 
 /** Baseline used for standards-level live validation. */
 export const DRAFT_VALIDATION_PROFILE: SupportedProfile = TS11_PROFILE
@@ -81,6 +83,7 @@ interface ParsedAttestation {
   readonly attestationLoS: string
   readonly bindingType: string
   readonly supportedFormats: readonly string[]
+  readonly trustedAuthorities: readonly TrustAuthority[]
   readonly schemaReferences: readonly ParsedSchemaReference[]
 }
 
@@ -128,7 +131,22 @@ function attempt<T>(path: string, action: () => T, diagnostics: DraftDiagnostic[
     return action()
   } catch (caught) {
     if (isRegistryError(caught)) {
-      diagnostics.push(error('invalid_member_value', caught.message, path))
+      // Registry validation messages start with the exact path of the failing
+      // member, which can be deeper than the collection path passed here (for
+      // example an invalid entry of `trustedAuthorities`).
+      const reported = caught.message.split(' ')[0]
+      const deeper =
+        reported !== undefined &&
+        (reported === path || reported.startsWith(`${path}[`) || reported.startsWith(`${path}.`))
+      diagnostics.push(
+        error(
+          'invalid_member_value',
+          caught.message,
+          // Editor paths use dotted indexes (`attestations.0...`), while the
+          // registry messages use bracket indexes for arrays.
+          deeper ? reported.replace(/\[(\d+)\]/g, '.$1') : path,
+        ),
+      )
       return undefined
     }
     throw caught
@@ -271,6 +289,11 @@ function readAttestation(
     `${path}.supportedFormats`,
     diagnostics,
   )
+  const trustedAuthorities = attempt(
+    `${path}.trustedAuthorities`,
+    () => requireTrustAuthorities(value.trustedAuthorities, `${path}.trustedAuthorities`),
+    diagnostics,
+  )
   const schemaReferences = readSchemaReferences(
     value.schemaReferences,
     `${path}.schemaReferences`,
@@ -281,11 +304,19 @@ function readAttestation(
     attestationLoS === undefined ||
     bindingType === undefined ||
     supportedFormats === undefined ||
+    trustedAuthorities === undefined ||
     schemaReferences === undefined
   ) {
     return undefined
   }
-  return { name, attestationLoS, bindingType, supportedFormats, schemaReferences }
+  return {
+    name,
+    attestationLoS,
+    bindingType,
+    supportedFormats,
+    trustedAuthorities,
+    schemaReferences,
+  }
 }
 
 /** Parses and structurally checks one draft document without writing it. */
@@ -454,7 +485,8 @@ export function validateDraftContent(value: unknown): DraftValidationReport {
   const findings: DraftDiagnostic[] = [...diagnostics]
   const limitations: string[] = [
     'Live standards validation covers the TS11 v1.0.1 baseline; it is not a claim of TS11 or ETSI conformance.',
-    'The rulebook URI is derived from the source URL (or a validation placeholder when no source URL is set), and trust authorities and the draft version label are not edited here.',
+    'The rulebook URI is derived from the source URL (or a validation placeholder when no source URL is set), and the draft version label is not edited here.',
+    'Trust authorities are reference declarations projected for syntax and TS11 vocabulary checks; no URL is fetched and no issuer trust is evaluated.',
   ]
 
   if (draft.applicableSpec !== TS11_PROFILE) {
@@ -504,6 +536,19 @@ export function validateDraftContent(value: unknown): DraftValidationReport {
       id: PLACEHOLDER_RULEBOOK_ID,
       version: VALIDATION_VERSION,
       rulebookURI: draft.sourceUrl ?? PLACEHOLDER_RULEBOOK_URI,
+      ...(attestation.trustedAuthorities.length === 0
+        ? {}
+        : {
+            trustedAuthorities: attestation.trustedAuthorities.map((authority) =>
+              authority.frameworkType === 'etsi_tl'
+                ? {
+                    frameworkType: 'etsi_tl',
+                    value: authority.value,
+                    isLOTE: authority.isLOTE,
+                  }
+                : { frameworkType: authority.frameworkType, value: authority.value },
+            ),
+          }),
       attestationLoS: attestation.attestationLoS,
       bindingType: attestation.bindingType,
       supportedFormats: [...attestation.supportedFormats],

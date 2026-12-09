@@ -43,6 +43,7 @@ import {
 } from './events'
 import { generateBearerToken, hashBearerToken } from './tokens'
 import { assertRulebookTransition, assertVersionTransition } from './transitions'
+import { requireTrustAuthorities } from './trust-authorities'
 import type {
   AttestationType,
   AuthenticatedActor,
@@ -424,17 +425,25 @@ export class Registry {
       const built = this.buildAttestation(existing.id, attestationInput, index, at)
       const previous = previousAttestationsByName.get(built.name)
       previousAttestationIds[index] = previous?.id
-      if (previous === undefined || attestationInput.metadata !== undefined) {
+      if (previous === undefined) {
         return built
       }
       // Internal metadata is not part of the editable document, so an unchanged
       // save must keep the row's metadata (and identity) instead of resetting it.
       // The importer stores the source profile/conformance and OWF meta here.
+      //
+      // `trustedAuthorities` is newer than the rest of the document. A legacy
+      // client that does not know the member omits it; preserving the stored
+      // collection for the attestation matched by name avoids silent data loss,
+      // while an explicit array (including `[]`) replaces it.
       return {
         ...built,
-        id: previous.id,
-        metadata: previous.metadata,
-        createdAt: previous.createdAt,
+        ...(attestationInput.trustedAuthorities === undefined
+          ? { trustedAuthorities: previous.trustedAuthorities }
+          : {}),
+        ...(attestationInput.metadata === undefined
+          ? { id: previous.id, metadata: previous.metadata, createdAt: previous.createdAt }
+          : {}),
       }
     })
 
@@ -786,6 +795,10 @@ export class Registry {
         input.supportedFormats === undefined
           ? existing.supportedFormats
           : requireStringArray(input.supportedFormats, 'supportedFormats'),
+      trustedAuthorities:
+        input.trustedAuthorities === undefined
+          ? existing.trustedAuthorities
+          : requireTrustAuthorities(input.trustedAuthorities, 'trustedAuthorities'),
       metadata:
         input.metadata === undefined
           ? existing.metadata
@@ -1819,6 +1832,10 @@ export class Registry {
         input.supportedFormats === undefined
           ? []
           : requireStringArray(input.supportedFormats, `attestations[${index}].supportedFormats`),
+      trustedAuthorities: requireTrustAuthorities(
+        input.trustedAuthorities,
+        `attestations[${index}].trustedAuthorities`,
+      ),
       metadata:
         input.metadata === undefined
           ? {}

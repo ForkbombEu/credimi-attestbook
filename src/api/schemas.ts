@@ -112,6 +112,25 @@ const hostedSchemaShape = {
 export const hostedSchemaReferenceSchema = z.object(hostedSchemaShape)
 
 /**
+ * One trust-authority declaration of an attestation type (#163). The shape is
+ * the TS11 v1.0.1 `TrustAuthority` member names: `etsi_tl` carries an explicit
+ * `isLOTE` boolean, while the sub-qualifier is forbidden on `aki` and
+ * `openid_federation`. Values are declarations only: AttestBook never fetches
+ * them and never infers issuer trust from them.
+ */
+export const TRUST_AUTHORITY_SCHEMA = z.union([
+  z.object({
+    frameworkType: z.literal('etsi_tl'),
+    value: z.string().min(1),
+    isLOTE: z.boolean(),
+  }),
+  z.object({
+    frameworkType: z.enum(['aki', 'openid_federation']),
+    value: z.string().min(1),
+  }),
+])
+
+/**
  * The public provider representation used by the catalogue. Publication
  * authority, internal metadata and tokens stay inside the registry.
  */
@@ -199,6 +218,7 @@ export const attestationSchema = z.object({
   attestationLoS: z.string(),
   bindingType: z.string(),
   supportedFormats: z.array(z.string()),
+  trustedAuthorities: z.array(TRUST_AUTHORITY_SCHEMA),
   createdAt: timestamp,
 })
 
@@ -289,6 +309,7 @@ export const rulebookVersionDocumentSchema = z.object({
       attestationLoS: z.string(),
       bindingType: z.string(),
       supportedFormats: z.array(z.string()),
+      trustedAuthorities: z.array(TRUST_AUTHORITY_SCHEMA).optional(),
       schemaReferences: z.array(rulebookVersionSchemaReferenceSchema),
     }),
   ),
@@ -578,6 +599,7 @@ const attestationInputSchema = z.object({
   attestationLoS: z.string(),
   bindingType: z.string(),
   supportedFormats: z.array(z.string()).optional(),
+  trustedAuthorities: z.array(TRUST_AUTHORITY_SCHEMA).optional(),
   schemaReferences: z.array(schemaReferenceInputSchema).optional(),
 })
 
@@ -611,6 +633,7 @@ export const draftAttestationSchema = z.object({
   attestationLoS: z.string(),
   bindingType: z.string(),
   supportedFormats: z.array(z.string()),
+  trustedAuthorities: z.array(TRUST_AUTHORITY_SCHEMA),
   schemaReferences: z.array(draftSchemaReferenceSchema),
 })
 
@@ -642,6 +665,7 @@ const draftAttestationInputSchema = z.object({
   attestationLoS: z.string(),
   bindingType: z.string(),
   supportedFormats: z.array(z.string()).optional(),
+  trustedAuthorities: z.array(TRUST_AUTHORITY_SCHEMA).optional(),
   schemaReferences: z.array(draftSchemaReferenceInputSchema).optional(),
 })
 
@@ -1696,6 +1720,7 @@ export const OPENAPI_COMPONENTS = {
   SchemaReference: schemaReferenceSchema,
   SchemaReferenceListResponse: schemaReferenceListResponseSchema,
   HostedSchemaReference: hostedSchemaReferenceSchema,
+  TrustAuthority: TRUST_AUTHORITY_SCHEMA,
   RulebookVersion: rulebookVersionSchema,
   RulebookVersionResponse: rulebookVersionResponseSchema,
   RulebookVersionListResponse: rulebookVersionListResponseSchema,
@@ -1796,6 +1821,7 @@ export type ProviderResource = z.infer<typeof providerSchema>
 export type RulebookResource = z.infer<typeof rulebookSchema>
 export type AttestationResource = z.infer<typeof attestationSchema>
 export type AttestationDetailResource = z.infer<typeof attestationDetailSchema>
+export type TrustAuthorityResource = z.infer<typeof TRUST_AUTHORITY_SCHEMA>
 export type SchemaReferenceResource = z.infer<typeof schemaReferenceSchema>
 export type HostedSchemaReferenceResource = z.infer<typeof hostedSchemaReferenceSchema>
 export type RulebookVersionResource = z.infer<typeof rulebookVersionSchema>

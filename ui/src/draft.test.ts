@@ -88,6 +88,33 @@ describe('draft JSON helpers', () => {
     }
   })
 
+  test('preserves trust-authority declarations the JSON editor does not render', () => {
+    const withAuthorities: DraftContentDocument = {
+      ...DOCUMENT,
+      attestations: [
+        {
+          ...DOCUMENT.attestations[0]!,
+          trustedAuthorities: [
+            {
+              frameworkType: 'etsi_tl',
+              value: 'https://lists.example.org/lote.jws',
+              isLOTE: true,
+            },
+            { frameworkType: 'aki', value: 'AAECAwQFBgcICQoLDA0ODw' },
+          ],
+        },
+      ],
+    }
+
+    const parsed = parseDraftDocument(serializeDraftDocument(withAuthorities))
+    expect(parsed.ok).toBe(true)
+    if (parsed.ok) {
+      expect(parsed.document.attestations[0]?.trustedAuthorities).toEqual(
+        withAuthorities.attestations[0]?.trustedAuthorities,
+      )
+    }
+  })
+
   test('serializes a stable, human-editable document without null integrity', () => {
     const text = serializeDraftDocument(DOCUMENT)
     expect(text).toContain('"attestations"')

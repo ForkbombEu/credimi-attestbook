@@ -279,6 +279,20 @@ describe('TS11 v1.0.1 negative inputs', () => {
       path: 'trustedAuthorities.0.isLOTE',
     },
     {
+      name: 'rejects a false isLOTE on a non-etsi_tl framework',
+      mutate: (document) => {
+        document.trustedAuthorities = [
+          {
+            frameworkType: 'openid_federation',
+            value: 'https://example.org/entity',
+            isLOTE: false,
+          },
+        ]
+      },
+      code: 'invalid_member_value',
+      path: 'trustedAuthorities.0.isLOTE',
+    },
+    {
       name: 'rejects a non-array trustedAuthorities member',
       mutate: (document) => {
         document.trustedAuthorities = 'not-an-array'
@@ -355,6 +369,16 @@ describe('TS11 v1.0.1 serialization limits', () => {
           entry.path === 'issuanceProfile',
       ),
     ).toBe(true)
+  })
+
+  test('a non-etsi_tl canonical authority carrying isLOTE cannot be exported to TS11', () => {
+    const canonical: CanonicalSchemaMeta = {
+      ...readTs11(),
+      trustedAuthorities: [
+        { frameworkType: 'aki', value: 'AAECAwQFBgcICQoLDA0ODw', isLOTE: false },
+      ],
+    }
+    expect(codes(serializeTs11SchemaMeta(canonical))).toContain('invalid_member_value')
   })
 
   test('the OWF x509 direct anchor cannot be exported to TS11', () => {

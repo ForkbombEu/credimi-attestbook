@@ -64,7 +64,13 @@ function comparableContent(document: RulebookVersionDocument): ComparableContent
     description: document.description,
     sourceUrl: document.sourceUrl,
     specVersion: document.specVersion,
-    attestations: document.attestations,
+    // A pre-#163 snapshot omits the member; the read model treats it as an
+    // empty collection, so a comparison must not report a spurious change
+    // between an absent and an explicitly empty array.
+    attestations: document.attestations.map((attestation) => ({
+      ...attestation,
+      trustedAuthorities: attestation.trustedAuthorities ?? [],
+    })),
     schemaReferences: document.schemaReferences,
   }
 }

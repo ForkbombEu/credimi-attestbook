@@ -234,6 +234,11 @@ export function toAttestationResource(
     attestationLoS: attestation.attestationLoS,
     bindingType: attestation.bindingType,
     supportedFormats: [...attestation.supportedFormats],
+    trustedAuthorities: attestation.trustedAuthorities.map((authority) =>
+      authority.frameworkType === 'etsi_tl'
+        ? { frameworkType: 'etsi_tl', value: authority.value, isLOTE: authority.isLOTE }
+        : { frameworkType: authority.frameworkType, value: authority.value },
+    ),
     createdAt: attestation.createdAt,
     schemaReferences: schemaReferences.map((reference) =>
       toSchemaReferenceResource(reference, hostedFor),
@@ -274,6 +279,11 @@ export function toDraftRulebookResource(
       attestationLoS: attestation.attestationLoS,
       bindingType: attestation.bindingType,
       supportedFormats: [...attestation.supportedFormats],
+      trustedAuthorities: attestation.trustedAuthorities.map((authority) =>
+        authority.frameworkType === 'etsi_tl'
+          ? { frameworkType: 'etsi_tl', value: authority.value, isLOTE: authority.isLOTE }
+          : { frameworkType: authority.frameworkType, value: authority.value },
+      ),
       schemaReferences: (referencesByAttestation.get(attestation.id) ?? []).map((reference) =>
         toDraftSchemaReferenceResource(reference, hostedFor),
       ),

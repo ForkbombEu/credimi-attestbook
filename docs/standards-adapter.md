@@ -83,6 +83,11 @@ Rules:
   strict in the package, so nested preservation there applies to TS11 v1.0.1 only.
 - OWF `supportedFormats` does not exist; the canonical value is derived from the unique
   `schemaURIs[*].formatIdentifier` values.
+- The authoring projection for live draft validation includes the attestation type's
+  authored `trustedAuthorities`, so the TS11 codec checks the framework vocabulary and the
+  sub-qualifier rule. `isLoTE`/`isLOTE` is accepted only on `etsi_tl`; the TS11 wire key is
+  `isLOTE` (the prose spells it `isLoTE`). The product snapshot keeps the same declarations
+  as product data and never serializes an OWF `verificationMethod` or `x509` anchor.
 
 Product metadata is a **separate type** (`ProductMetadata`) and a separate wrapper
 (`AttestBookSchemaMeta`). Serializers take only `CanonicalSchemaMeta`; the

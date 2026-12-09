@@ -91,6 +91,47 @@ different: it is an ownership refusal, not an expired session.
 }
 ```
 
+   A draft may also declare, per attestation type, how its trusted issuers are identified.
+   The draft document accepts an optional `trustedAuthorities` array using the TS11 v1.0.1
+   `TrustAuthority` members:
+
+```json
+{
+  "name": "Person Identification Data",
+  "attestationLoS": "iso_18045_high",
+  "bindingType": "key",
+  "supportedFormats": ["dc+sd-jwt"],
+  "trustedAuthorities": [
+    {
+      "frameworkType": "etsi_tl",
+      "value": "https://lists.example.org/lote.jws",
+      "isLOTE": true
+    },
+    {
+      "frameworkType": "aki",
+      "value": "AAECAwQFBgcICQoLDA0ODw"
+    },
+    {
+      "frameworkType": "openid_federation",
+      "value": "https://federation.example.org/entities/issuer"
+    }
+  ],
+  "schemaReferences": []
+}
+```
+
+   `etsi_tl` requires an absolute `http(s)` Trusted List URI (stored verbatim) and an
+   explicit `isLOTE` (`true` for an ETSI TS 119 602 LoTE, `false` for an ETSI TS 119 612
+   Trusted List). `aki` requires a base64url X.509 Authority Key Identifier, and
+   `openid_federation` an absolute `https` Entity Identifier with a host and no query or
+   fragment, stored verbatim; `isLOTE` is forbidden on both. The server bounds the array,
+   validates each entry and rejects a repeated framework/value declaration with the failing
+   entry's path. Authorities are declarations only: saving or displaying one never fetches
+   the URL and never approves an issuer. The dedicated editor controls are the separate UI
+   slice (#164); the current JSON editor preserves declarations it does not render, and an
+   attestation whose saved input omits the member keeps its stored authorities. Write an
+   explicit empty array to clear them.
+
 4. For each supported format in the card, choose `Add schema` and either paste
    or upload a JSON Schema 2020-12 document under
    `Upload/paste schema to AttestBook`, or record an absolute `https` URL under
@@ -216,7 +257,9 @@ the newest version when nothing is published) is marked **Latest**.
 
 `Inspect references` reads the exact frozen snapshot and shows its schema
 references grouped by attestation type plus rulebook-level references, with the
-hosted or external provenance of each one. `Export` downloads the exact
+hosted or external provenance of each one. A frozen attestation type also carries its
+trust-authority declarations in the snapshot bytes; a pre-feature snapshot without them opens
+as an empty collection and its exported bytes never change. `Export` downloads the exact
 immutable snapshot bytes for that version; the download carries `Content-Digest`
 and `ETag` headers so you can verify the SHA-256 digest shown in the table.
 Later drafts and later supersessions do not change those bytes.
@@ -247,8 +290,9 @@ the form stays read-only until you create the version. The published artifact is
 not changed by this flow.
 
 Enter a new label and choose `Create new version`. The working copy reopens as a
-`draft` in place, keeping its metadata, attestations and schema references,
-while the published version keeps its bytes and digest. You can then edit and
+`draft` in place, keeping its metadata, attestations, trust-authority declarations and schema
+references, while the published version keeps its bytes and digest. An authority removed from
+the new working copy never changes the earlier published snapshot. You can then edit and
 save the working copy, freeze or refresh a new draft version, check readiness
 and publish it. Publishing the newer version demotes the earlier one to
 `historical`.
