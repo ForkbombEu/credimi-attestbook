@@ -30,6 +30,19 @@
 # accepts the administrator session cookie or the writer bearer token; see
 # README.md "Trusted List and LoTE suggestions" and docs/api.md §3.17.
 #
+# TS11 catalogue list/detail reads (#170): uat:setup generates a disposable
+# ES256 CATALOG_SIGNING_JWKS in dist/uat/admin.env, so
+# GET http://127.0.0.1:3000/api/v1/.well-known/jwks.json publishes the matching
+# public key. It also seeds two complete published SchemaMeta candidates with
+# different trust authorities: `UAT EAA Trust Rulebook` (EAA, `etsi_tl` with a
+# hosted schema URI) and `UAT Catalogue Federation Rulebook` (Mobile Driving
+# Licence, `openid_federation`, `mso_mdoc`). The unpublished `UAT EAA Hidden
+# Draft` is also a complete SchemaMeta candidate, so its absence proves draft
+# isolation. `GET /api/v1/schemas` and `GET /api/v1/schemas/{schemaId}` answer
+# `application/jwt` with `x-jku-url`; verify the JWT against that JWKS. See
+# docs/api.md §3.18. dist/uat/fixtures.json records the seeded schema UUIDs and
+# authority values for local reference (the file is git-ignored).
+#
 # UAT evidence checker: a capture command must start with `curl`, contain no
 # shell assignment or variable, and be a single physical line, for example:
 #   curl -sS -i -H 'Authorization: Bearer att_uat_writer_disposable_test_token_only' http://127.0.0.1:3000/api/v1/rulebooks/<literal-id>/draft | tee artifacts/<name>.txt

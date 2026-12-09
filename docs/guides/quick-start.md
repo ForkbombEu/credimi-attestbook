@@ -134,8 +134,9 @@ The UI reads and writes the public product API, and the
 operation-by-operation contract. The two reads this walkthrough relies on are
 `GET /api/v1/rulebooks?limit=100&offset=0` for the catalog page and
 `GET /api/v1/rulebooks/<rulebookId>/versions/<version>/content` for a version's
-exact snapshot bytes. The `/api/v1` contract is AttestBook's product API; it is
-not the TS11 catalogue API (`docs/standards.md` §6).
+exact snapshot bytes. The `/api/v1` contract is AttestBook's product API, which also includes
+the implemented TS11 catalogue list/detail read routes (`docs/api.md` §3.18); the catalogue's
+write methods and Commission registration workflow are not part of it (`docs/standards.md` §6).
 
 ## Limitations of this journey
 

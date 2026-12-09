@@ -13,7 +13,7 @@ import { OPENAPI_COMPONENTS, componentJsonSchema } from './schemas'
 export const OPENAPI_VERSION = '3.1.0'
 
 /** Version of the API contract document itself. */
-export const API_CONTRACT_VERSION = '1.20.0'
+export const API_CONTRACT_VERSION = '1.21.0'
 
 /** URL prefix that carries the product API's major version. */
 export const API_VERSION_PREFIX = '/api/v1'
@@ -88,7 +88,7 @@ const TAG_DESCRIPTIONS: readonly { readonly name: string; readonly description: 
   {
     name: 'catalog',
     description:
-      'TS11 catalogue response signing and the public verification keys that clients use with the `x-jku-url` response header. The response-signing module fixes `iss` and the JWKS URL to the configured public origin; request host and forwarding headers never select them. The catalogue list and detail data routes are a separate slice; this tag documents only the key-discovery endpoint.',
+      'EC TS11 v1.0.1 catalogue of attestations. The public, unauthenticated list and detail reads return a signed `SchemaMeta` response as `application/jwt`; the response `x-jku-url` header names the public JSON Web Key Set used to verify it. The signing module fixes `iss` and the JWKS URL to the configured public origin; request host and forwarding headers never select them. `SchemaMeta` is the catalogue descriptor, not the credential schema document bytes served by `/api/v1/schema-documents`; catalogue write/delete methods and the Commission registration workflow are separate work.',
   },
   {
     name: 'editor',
@@ -118,13 +118,19 @@ function parameterObject(parameter: {
   readonly required: boolean
   readonly description: string
   readonly schema: Readonly<Record<string, unknown>>
+  readonly example?: unknown
+  readonly style?: 'form'
+  readonly explode?: boolean
 }): JsonObject {
   return {
     name: parameter.name,
     in: parameter.in,
     required: parameter.required,
     description: parameter.description,
+    ...(parameter.style === undefined ? {} : { style: parameter.style }),
+    ...(parameter.explode === undefined ? {} : { explode: parameter.explode }),
     schema: parameter.schema,
+    ...(parameter.example === undefined ? {} : { example: parameter.example }),
   }
 }
 
@@ -255,7 +261,7 @@ export function buildOpenApiDocument(): OpenApiDocument {
       version: API_CONTRACT_VERSION,
       summary: 'Versioned REST contract for the implemented AttestBook capabilities.',
       description: [
-        'This is the product REST API described by docs/specification.md §13. Apart from the TS11 catalogue verification-key endpoint, it is not the TS11 catalogue data API.',
+        'This is the product REST API described by docs/specification.md §13. It also documents the implemented EC TS11 v1.0.1 catalogue read routes (`GET /api/v1/schemas` and `GET /api/v1/schemas/{schemaId}`) and their verification-key endpoint; catalogue writes and Commission registration are not implemented.',
         'The major version is carried in the URL under `/api/v1`. Within v1 only additive, backwards-compatible',
         'changes are made. Successful responses use a `{ "data": ... }` envelope (lists add `pagination`);',
         'failures use `{ "error": { "code", "message", "details"? } }`. Reads are public; writes accept either an',

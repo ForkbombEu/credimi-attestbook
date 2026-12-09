@@ -283,7 +283,10 @@ The TS11 catalogue list/detail responses are signed over an outer `{ iss, iat, d
 envelope, which the pinned OWF package does not implement. Issue #169 adds that outer signing
 with the maintained `jose` library while keeping the supported bare OWF-profile
 `SchemaMeta` JWS in its existing boundary ([`docs/standards-adapter.md`](standards-adapter.md)
-§6). The contract is in [`docs/api.md`](api.md) §3.16.
+§6). The signing contract is in [`docs/api.md`](api.md) §3.16, and the public list/detail
+reads that use it are in §3.18. Those reads project only published snapshots, so an anonymous
+request can never read a draft, and an invalid query or path identifier is rejected before any
+registry read.
 
 - **Private key only from deployment configuration.** `CATALOG_SIGNING_JWKS` is an RFC 7517
   JWK Set supplied through the environment. It contains exactly one EC P-256 private key,
