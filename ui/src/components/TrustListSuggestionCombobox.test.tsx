@@ -181,6 +181,50 @@ describe('TrustListSuggestionCombobox', () => {
     expect(screen.getByTestId('selection')).toHaveTextContent('no-such-list|tl')
   })
 
+  test('words the Publisher status correctly when the catalog is not configured', async () => {
+    const api = {
+      listTrustListSuggestions: vi.fn(async () => ({
+        suggestions: [ATTESTBOOK_TL],
+        publisherStatus: 'not_configured' as const,
+      })),
+    }
+    const user = userEvent.setup()
+    render(<Harness api={api} />)
+
+    await user.type(screen.getByLabelText('List URL'), 'eaa')
+    expect(await screen.findByRole('option', { name: /UAT EAA Trust Rulebook/ })).toBeVisible()
+    expect(screen.queryByText(/catalog is unavailable/)).not.toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'The Credimi Publisher catalog is not configured; showing AttestBook references only.',
+      ),
+    ).toBeVisible()
+  })
+
+  test('skips an oversized query and keeps the typed URL', async () => {
+    const api = apiReturning(result([PUBLISHER_LOTE]))
+    render(<Harness api={api} />)
+
+    const input = screen.getByLabelText('List URL')
+    const longUrl = `https://example.org/${'a'.repeat(200)}`
+    fireEvent.change(input, { target: { value: longUrl } })
+    await new Promise((resolve) => setTimeout(resolve, 400))
+
+    expect(api.listTrustListSuggestions).not.toHaveBeenCalled()
+    expect(input).toHaveValue(longUrl)
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(screen.getByTestId('selection')).toHaveTextContent(`${longUrl}|tl`)
+  })
+
+  test('does not open an empty listbox on ArrowDown in an empty field', async () => {
+    const api = apiReturning(result([PUBLISHER_LOTE]))
+    render(<Harness api={api} />)
+
+    fireEvent.keyDown(screen.getByLabelText('List URL'), { key: 'ArrowDown' })
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(api.listTrustListSuggestions).not.toHaveBeenCalled()
+  })
+
   test('keeps the typed URL when the suggestion request fails', async () => {
     const api = {
       listTrustListSuggestions: vi.fn(async () => {

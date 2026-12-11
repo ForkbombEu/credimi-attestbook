@@ -13,11 +13,14 @@ import { useEffect, useId, useState, type KeyboardEvent } from 'react'
 
 import type { EditorApi } from '../api'
 import { isAbortError } from '../api'
-import type { TrustListSuggestion } from '../types'
+import type { PublisherSuggestionStatus, TrustListSuggestion } from '../types'
 import { trustListSuggestionKindLabel, trustListSuggestionSourceLabel } from '../trust-authority'
 
 /** Debounce before a typed query reaches the suggestion endpoint. */
 export const TRUST_LIST_SUGGESTION_DEBOUNCE_MS = 250
+
+/** Server bound on `q`; a longer pasted URL is not worth a rejected request. */
+const MAX_SUGGESTION_QUERY_LENGTH = 200
 
 type SuggestionStatus = 'idle' | 'loading' | 'ready' | 'error'
 
@@ -56,8 +59,10 @@ export function TrustListSuggestionCombobox({
   const [open, setOpen] = useState(false)
   const [status, setStatus] = useState<SuggestionStatus>('idle')
   const [suggestions, setSuggestions] = useState<readonly TrustListSuggestion[]>([])
-  const [publisherUnavailable, setPublisherUnavailable] = useState(false)
+  const [publisherStatus, setPublisherStatus] = useState<PublisherSuggestionStatus | null>(null)
   const [activeIndex, setActiveIndex] = useState(-1)
+  const publisherUnavailable = publisherStatus === 'unavailable'
+  const publisherNotConfigured = publisherStatus === 'not_configured'
 
   const describedByIds = [describedBy, instructionsId].filter(
     (candidate): candidate is string => candidate !== undefined && candidate !== '',
@@ -74,6 +79,15 @@ export function TrustListSuggestionCombobox({
       setActiveIndex(-1)
       return
     }
+    if (query.length > MAX_SUGGESTION_QUERY_LENGTH) {
+      // The endpoint rejects an oversized q with 400; keep the typed URL and
+      // do not turn a long manual value into a misleading network error.
+      setSuggestions([])
+      setStatus('idle')
+      setActiveIndex(-1)
+      setOpen(false)
+      return
+    }
     let active = true
     const controller = new AbortController()
     setStatus('loading')
@@ -87,7 +101,7 @@ export function TrustListSuggestionCombobox({
             return
           }
           setSuggestions(result.suggestions)
-          setPublisherUnavailable(result.publisherStatus !== 'ok')
+          setPublisherStatus(result.publisherStatus)
           setStatus('ready')
         })
         .catch((error: unknown) => {
@@ -95,7 +109,7 @@ export function TrustListSuggestionCombobox({
             return
           }
           setSuggestions([])
-          setPublisherUnavailable(false)
+          setPublisherStatus(null)
           setStatus('error')
         })
     }, TRUST_LIST_SUGGESTION_DEBOUNCE_MS)
@@ -140,7 +154,9 @@ export function TrustListSuggestionCombobox({
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       if (!open) {
-        setOpen(true)
+        if (value.trim() !== '') {
+          setOpen(true)
+        }
         return
       }
       if (suggestions.length === 0) {
@@ -152,7 +168,9 @@ export function TrustListSuggestionCombobox({
     if (event.key === 'ArrowUp') {
       event.preventDefault()
       if (!open) {
-        setOpen(true)
+        if (value.trim() !== '') {
+          setOpen(true)
+        }
         return
       }
       if (suggestions.length === 0) {
@@ -256,7 +274,9 @@ export function TrustListSuggestionCombobox({
             </ul>
             <p className="trust-list-suggestions__status" role="status">
               {status === 'loading'
-                ? 'Searching AttestBook and Credimi Publisher suggestions…'
+                ? publisherNotConfigured
+                  ? 'Searching AttestBook suggestions…'
+                  : 'Searching AttestBook and Credimi Publisher suggestions…'
                 : status === 'error'
                   ? 'Suggestions are unavailable. Your typed URL is kept.'
                   : status === 'ready' && suggestions.length === 0
@@ -266,6 +286,11 @@ export function TrustListSuggestionCombobox({
             {status === 'ready' && suggestions.length > 0 && publisherUnavailable ? (
               <p className="trust-list-suggestions__note">
                 The Credimi Publisher catalog is unavailable; showing AttestBook references only.
+              </p>
+            ) : null}
+            {status === 'ready' && suggestions.length > 0 && publisherNotConfigured ? (
+              <p className="trust-list-suggestions__note">
+                The Credimi Publisher catalog is not configured; showing AttestBook references only.
               </p>
             ) : null}
           </div>
