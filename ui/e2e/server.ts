@@ -19,6 +19,7 @@ import { provisionProvider } from '../../src/registry/bootstrap'
 import { sha256Hex } from '../../src/registry/digest'
 import type { AuthenticatedActor, CreateRulebookInput } from '../../src/registry/types'
 import { credentialSchemaDocumentUrl, sha256Sri } from '../../src/public-urls'
+import { TrustListSuggestionService } from '../../src/suggestions'
 import { CredentialValidator } from '../../src/validation'
 import { issueTestCredential, seedPublishedRulebook } from '../../src/validation/test-support'
 
@@ -275,6 +276,10 @@ registry.createRulebook(lab.actor, {
 })
 
 const validation = new CredentialValidator({ source: registry })
+// Local-only suggestions from the seeded published snapshots and drafts. The
+// browser tests intercept the endpoint when they need a Publisher fixture; the
+// service also keeps the endpoint exercised end to end without a Publisher.
+const trustListSuggestions = new TrustListSuggestionService({ registry })
 
 /**
  * A mock capture whose inline artifact is the real signed SD-JWT VC. It is
@@ -324,6 +329,7 @@ const app = createApp({
   validation,
   captures,
   adminAuth,
+  trustListSuggestions,
   uiRoot: './dist/ui',
   publicBaseUrl,
 })

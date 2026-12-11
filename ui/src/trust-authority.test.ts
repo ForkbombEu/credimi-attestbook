@@ -13,9 +13,12 @@ import {
   replaceTrustAuthority,
   trustAuthorityDraft,
   trustAuthorityFindings,
+  trustAuthorityListKindForSuggestion,
   trustAuthorityPayload,
   trustAuthorityRows,
   trustAuthorityTypeLabel,
+  trustListSuggestionKindLabel,
+  trustListSuggestionSourceLabel,
   validateTrustAuthorityDraft,
   type TrustAuthorityDraft,
 } from './trust-authority'
@@ -306,6 +309,39 @@ describe('trust-authority document edits', () => {
       { index: 0, frameworkType: 'etsi_tl', value: TRUSTED_LIST.value, isLOTE: false },
       { index: 3, frameworkType: 'aki', value: AKI.value },
     ])
+  })
+})
+
+describe('Trusted List and LoTE suggestion labels (#167)', () => {
+  test('maps a suggestion kind to the explicit list kind it selects', () => {
+    expect(trustAuthorityListKindForSuggestion('etsi_ts119612_tl')).toBe('tl')
+    expect(trustAuthorityListKindForSuggestion('etsi_ts119602_lote')).toBe('lote')
+    expect(trustListSuggestionKindLabel('etsi_ts119612_tl')).toBe('Trusted List (ETSI TS 119 612)')
+    expect(trustListSuggestionKindLabel('etsi_ts119602_lote')).toBe(
+      'List of Trusted Entities (ETSI TS 119 602)',
+    )
+  })
+
+  test('names the source without turning a Publisher test entry into a trust claim', () => {
+    expect(
+      trustListSuggestionSourceLabel({
+        source: 'published_rulebook',
+        testSource: false,
+        fixture: false,
+      }),
+    ).toBe('AttestBook · published rulebook')
+    expect(
+      trustListSuggestionSourceLabel({ source: 'own_draft', testSource: false, fixture: false }),
+    ).toBe('AttestBook · your saved draft')
+    expect(
+      trustListSuggestionSourceLabel({ source: 'publisher', testSource: true, fixture: false }),
+    ).toBe('Credimi Publisher · test catalog')
+    expect(
+      trustListSuggestionSourceLabel({ source: 'publisher', testSource: true, fixture: true }),
+    ).toBe('Credimi Publisher · broken test fixture')
+    expect(
+      trustListSuggestionSourceLabel({ source: 'publisher', testSource: false, fixture: false }),
+    ).toBe('Credimi Publisher')
   })
 })
 

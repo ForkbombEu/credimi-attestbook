@@ -289,6 +289,39 @@ export interface DraftTrustAuthority {
   readonly isLOTE?: boolean
 }
 
+/** ETSI list kind of one editor suggestion (#165). */
+export type TrustListSuggestionKind = 'etsi_ts119612_tl' | 'etsi_ts119602_lote'
+
+/**
+ * Where one editor suggestion came from (#165): a published rulebook snapshot,
+ * the caller's own saved working copy, or the configured Credimi Publisher
+ * test catalog.
+ */
+export type TrustListSuggestionSource = 'published_rulebook' | 'own_draft' | 'publisher'
+
+/** Outcome of the optional Publisher catalog read for one suggestion request. */
+export type PublisherSuggestionStatus = 'ok' | 'unavailable' | 'not_configured'
+
+/** One Trusted List or LoTE URL suggestion returned by the editor endpoint. */
+export interface TrustListSuggestion {
+  readonly label: string
+  readonly url: string
+  readonly kind: TrustListSuggestionKind
+  readonly source: TrustListSuggestionSource
+  /** Publisher catalog entries are test data, never a signer-trust statement. */
+  readonly testSource: boolean
+  /** An explicitly broken Publisher fixture, sorted behind regular matches. */
+  readonly fixture: boolean
+  readonly rulebookId?: string
+  readonly rulebookName?: string
+}
+
+/** The suggestion endpoint's data plus the Publisher source status. */
+export interface TrustListSuggestionSearchResult {
+  readonly suggestions: readonly TrustListSuggestion[]
+  readonly publisherStatus: PublisherSuggestionStatus
+}
+
 export interface DraftAttestation {
   /** Stable server-assigned identity, round-tripped to preserve it on rename. */
   readonly id: string

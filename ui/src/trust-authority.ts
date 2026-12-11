@@ -7,7 +7,14 @@
 // immediate feedback; the server remains authoritative, and its findings are
 // surfaced by row.
 
-import type { DraftAttestation, DraftDiagnostic, DraftTrustAuthority } from './types'
+import type {
+  DraftAttestation,
+  DraftDiagnostic,
+  DraftTrustAuthority,
+  TrustListSuggestion,
+  TrustListSuggestionKind,
+  TrustListSuggestionSource,
+} from './types'
 
 /** The three TS11 v1.0.1 `TrustAuthority` framework types the editor offers. */
 export const TRUST_AUTHORITY_FRAMEWORK_TYPES = ['etsi_tl', 'aki', 'openid_federation'] as const
@@ -62,6 +69,47 @@ export function trustAuthorityTypeLabel(authority: {
       : 'Trusted List (ETSI TS 119 612)'
   }
   return trustAuthorityModelLabel(authority.frameworkType)
+}
+
+/**
+ * The explicit list kind a suggestion selects (#165). A suggestion is only a
+ * reference: the editor still lets the author change either list kind and never
+ * treats the suggestion as a signer-trust statement.
+ */
+export function trustAuthorityListKindForSuggestion(
+  kind: TrustListSuggestionKind,
+): TrustAuthorityListKind {
+  return kind === 'etsi_ts119602_lote' ? 'lote' : 'tl'
+}
+
+/** Label of a suggestion's list kind, matching the explicit list-kind choices. */
+export function trustListSuggestionKindLabel(kind: TrustListSuggestionKind): string {
+  return kind === 'etsi_ts119602_lote'
+    ? 'List of Trusted Entities (ETSI TS 119 602)'
+    : 'Trusted List (ETSI TS 119 612)'
+}
+
+/**
+ * Where a suggestion came from, shown beside its name so a Publisher test
+ * entry is never mistaken for an AttestBook record or an issuer-trust claim.
+ */
+export function trustListSuggestionSourceLabel(
+  suggestion: Pick<TrustListSuggestion, 'source' | 'testSource' | 'fixture'>,
+): string {
+  const source: TrustListSuggestionSource = suggestion.source
+  if (source === 'published_rulebook') {
+    return 'AttestBook · published rulebook'
+  }
+  if (source === 'own_draft') {
+    return 'AttestBook · your saved draft'
+  }
+  if (suggestion.fixture) {
+    return 'Credimi Publisher · broken test fixture'
+  }
+  if (suggestion.testSource) {
+    return 'Credimi Publisher · test catalog'
+  }
+  return 'Credimi Publisher'
 }
 
 /** Form state of one authority row. */

@@ -444,6 +444,7 @@ export function AttestationTypesSection({
                   documentText={documentText}
                   disabled={disabled}
                   diagnostics={diagnostics}
+                  api={api}
                   onDocumentChange={onDocumentChange}
                 />
               )}

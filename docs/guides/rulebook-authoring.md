@@ -140,11 +140,22 @@ different: it is an ownership refusal, not an expired session.
    - **X.509 Authority Key Identifier**: enter the base64url **Authority Key Identifier**;
    - **OpenID Federation**: enter the **Entity Identifier URL**.
 
-   Switching the model updates the required field and sends `isLOTE` only for `etsi_tl`. A
-   manually entered value that no suggestion offered is accepted, saved and reopened
-   unchanged; the **List URL** field is where list suggestions will attach later. A server
-   finding for a declaration appears beside its row, and beside the field while that row is
-   being edited. An attestation whose saved input omits the member keeps its stored
+   Switching the model updates the required field and sends `isLOTE` only for `etsi_tl`. Under
+   **Trusted List or LoTE**, the **List URL** field is an autocomplete combobox: start typing to
+   search the same-origin `GET /api/v1/editor/trust-list-suggestions` endpoint, and its drop-down
+   offers matching published AttestBook rulebook references, the signed-in provider's own saved
+   draft references and the configured Credimi Publisher test catalog. Each result names the
+   reference, its ETSI list kind and its source; Publisher entries are labelled as test data.
+   Use `ArrowDown`/`ArrowUp` to move through the results, `Enter` or a mouse/touch press to choose
+   one, and `Escape` to dismiss the list. Choosing a suggestion fills its exact URL and sets the
+   matching **List kind**, which you can still change. Typing, opening the list or dismissing it
+   never selects anything: a manually entered value that no suggestion offered is accepted,
+   saved and reopened unchanged, and typing again keeps ordinary free-text editing. The request is
+   debounced and stale answers are ignored, so the field never jumps back to an older query, and
+   the drop-down reports its loading, empty, failed and Publisher-unavailable states. **X.509
+   Authority Key Identifier** and **OpenID Federation** keep their plain typed entry controls.
+   A server finding for a declaration appears beside its row, and beside the field while that row
+   is being edited. An attestation whose saved input omits the member keeps its stored
    authorities; send an explicit empty array through the API to clear them.
 
 4. For each supported format in the card, choose `Add schema` and either paste

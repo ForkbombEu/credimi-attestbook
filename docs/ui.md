@@ -78,6 +78,16 @@ reachable at desktop and phone widths. The `/docs` HTTP route test still rejects
 or contract URLs: the repository link is the page's single allowed absolute destination. The
 Scalar reference, the footer's two sub-bars and every other view are unchanged.
 
+The List URL autocomplete slice of
+[issue #167](https://github.com/ForkbombEu/credimi-attestbook/issues/167) turns the
+**Trusted List or LoTE** model's **List URL** field into an accessible combobox over the
+same-origin suggestion endpoint from #165, for both `/rulebooks/new` and the next-version
+editor. It offers published AttestBook references, the caller's own saved draft references
+and the configured Publisher test catalog; selecting one writes the exact URL and its
+explicit ETSI list kind, while typing, dismissing or a failed request keeps the free-text
+value. The two other authority models, every other editor control and the public API are
+unchanged.
+
 **Authoritative spec:** [`docs/specification.md`](specification.md) §14
 (UI-001/UI-002/UI-005/UI-006), §15 (authentication and authorization), §11 (FR-019) and §2.2
 (independent standalone UI).
@@ -353,8 +363,11 @@ The browser is a client of the public API only:
    the public `POST /api/v1/rulebooks/validate-draft`, and `Create draft` performs one
    session-authenticated `POST /api/v1/rulebooks`;
 9. on `/rulebooks/{id}/edit`: `GET /api/v1/rulebooks/{id}/draft` reads the editable document,
-   live validation uses `POST /api/v1/rulebooks/validate-draft`, and `Save draft` performs one
-   session-authenticated `PUT /api/v1/rulebooks/{id}/draft`;
+   live validation uses `POST /api/v1/rulebooks/validate-draft`, `Save draft` performs one
+   session-authenticated `PUT /api/v1/rulebooks/{id}/draft`, and the List URL autocomplete
+   reads the same-origin session-authenticated
+   `GET /api/v1/editor/trust-list-suggestions?q={text}` (debounced, abortable and never a
+   remote search);
 10. on `/captures`: `GET /api/v1/captures?limit=100&offset=0`; the detail reads
     `GET /api/v1/captures/{captureId}` and, when a correlation is run,
     the session-authenticated `POST /api/v1/captures/{captureId}/validate` with the selected
@@ -514,10 +527,22 @@ dimensions.
   Trusted Entities (ETSI TS 119 602)**), **X.509 Authority Key Identifier** (a base64url
   **Authority Key Identifier** field with base64url guidance) and **OpenID Federation** (an
   **Entity Identifier URL** field). Switching the model rebuilds the payload, so `isLOTE` is
-  sent only for `etsi_tl`; a manually entered valid value that no suggestion offered is
-  accepted, saved and reopened unchanged. The **List URL** input is the integration point for
-  the separate autocomplete work. Local checks mirror the registry's URI, base64url and
-  duplicate rules only for immediate feedback; live-validation findings under
+  sent only for `etsi_tl`. Under **Trusted List or LoTE**, the **List URL** field is an
+  accessible autocomplete combobox (issue #167). Typing triggers a debounced read of the
+  same-origin `GET /api/v1/editor/trust-list-suggestions` endpoint, and the drop-down lists
+  matching published AttestBook rulebook references, the caller's own saved draft references
+  and the configured Credimi Publisher test catalog. Every option names its reference, ETSI
+  list kind and source; Publisher options are marked as test data and a broken Publisher
+  fixture is labelled. `ArrowDown`/`ArrowUp` move the active option, `Enter` or a mouse/touch
+  press selects it, `Escape` dismisses the list, and the input reports a readable loading,
+  empty, failed or Publisher-unavailable state. Only an explicit selection writes the exact
+  URL and its **List kind**; typing, opening or dismissing never changes the draft, and a
+  manually entered valid value that no suggestion offered is accepted, saved and reopened
+  unchanged. The request is aborted and marked stale on further typing or a model switch, so
+  an older answer cannot replace a newer query. **X.509 Authority Key Identifier** and
+  **OpenID Federation** keep their plain typed entry controls. Local checks mirror the
+  registry's URI, base64url and duplicate rules only for immediate feedback; live-validation
+  findings under
   `attestations.<n>.trustedAuthorities...` render beside the affected row and are associated
   with its Edit control, so a server-rejected declaration is never hidden in the page-wide
   table. The controls are read-only for a published or historical rulebook and become
@@ -1014,6 +1039,20 @@ The after-only form states are [`form-lote-after.png`](ui/trust-authorities/form
 (the **List URL** and explicit **List kind**), [`form-aki-after.png`](ui/trust-authorities/form-aki-after.png)
 and [`form-federation-after.png`](ui/trust-authorities/form-federation-after.png).
 
+The List URL autocomplete slice (issue #167) has a before/after capture at 1280×1000 in the
+same light theme, taken from the disposable UAT server with the same published `UAT EAA Trust
+Rulebook`, the same signed-in `uat-admin` administrator, the same next-version flow, the same
+**Trusted List or LoTE** form and the same typed fragment `uat`. The baseline is `8f2ea8b`
+(`main` at this slice's merge base, after the typed contract and the trust-authority editor),
+where the field is a plain free-text input and no drop-down opens; the after image is from
+this PR's head, where the same typing shows matching published AttestBook and Publisher
+suggestions with their name, ETSI list kind and source. The populated **List URL** value and
+the rest of the form are unchanged; only the suggestion drop-down differs.
+
+| View | Before (`8f2ea8b`) | After (this slice) |
+| --- | --- | --- |
+| Draft editor: List URL autocomplete | [`editor-before.png`](ui/list-url-autocomplete/editor-before.png) | [`editor-after.png`](ui/list-url-autocomplete/editor-after.png) |
+
 ## 5. Tests and evidence
 
 Component and unit tests (`ui/src/*.test.ts[x]`, Vitest + jsdom):
@@ -1057,6 +1096,17 @@ Component and unit tests (`ui/src/*.test.ts[x]`, Vitest + jsdom):
   and session errors, a single request on repeated submit and the in-place reopening of the
   working copy (`ui/src/RulebookDetailPage.test.tsx`,
   `ui/src/RulebookDraftEditorPage.test.tsx`); axe-core checks for the editor page;
+- the **List URL** autocomplete (#167): the debounced same-origin suggestion read with the
+  trimmed query and an abort signal, a Publisher LoTE and an AttestBook TS 119 612 option
+  showing name, list kind and source, keyboard selection with `ArrowDown`/`Enter`, a
+  mouse/touch press, `Escape` and blur dismissal keeping the typed URL, a readable loading,
+  empty and failed state, an ignored stale answer after further typing, an aborted request on
+  model switch, and no selection on `Enter` without a highlighted option. The editor page
+  covers draft creation and the next-version flow, persisting the selected URL and explicit
+  list kind through a save and reload. The browser spec repeats both flows against the real
+  application with deterministic local suggestion fixtures
+  (`ui/src/components/TrustListSuggestionCombobox.test.tsx`,
+  `ui/src/RulebookDraftEditorPage.test.tsx`, `ui/e2e/editor.spec.ts`);
 - the mock-backed capture explorer: loading, error and retry, empty and truncation states, the
   normalized summary columns and evidence gaps, the redacted projection (never the raw claim
   values), external and non-credential evidence refusals, the correlation form and its
