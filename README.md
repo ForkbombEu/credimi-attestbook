@@ -767,12 +767,15 @@ under `catalogSchemas`. The signing key is disposable test material, is written 
 git-ignored environment file and is never a production identity or a committed secret.
 
 Local UAT evidence must be captured from the running application by one command that names
-the artifact. Use a literal URL in `curl ... | tee artifacts/<name>.txt` or
-`chromium ... --screenshot=artifacts/<name>.png`; do not use `ID=$(...)`, `$ID`, `-o` or a
-`>` redirect in the writing command. Read a created id in a separate command, then paste the
-literal value. When reporting an HTTP status, keep ETSI standard numbers such as
-`TS 119 612` and `TS 119 602` in a separate sentence from the status, so the evidence checker
-does not read `119` as the reported HTTP code.
+the artifact, and that command must be the whole shell command: do not append `; echo`, `wc`,
+`grep`, `head` or any other command after the writer. Use a literal URL in
+`curl -sS -i <url> | tee artifacts/<name>.txt`, or in
+`chromium ... --screenshot=artifacts/<name>.png <url>` /
+`chromium ... --dump-dom <url> > artifacts/<name>.html`. Do not use `ID=$(...)`, `$ID` or
+`-o` in the writing command; read a created id in a separate command, then paste the literal
+value. When reporting an HTTP status, keep ETSI standard numbers such as `TS 119 612` and
+`TS 119 602` in a separate sentence from the status, so the evidence checker does not read
+`119` as the reported HTTP code.
 
 A live browser session authorizes the same protected write routes as a provider bearer token
 (issue #89): both resolve to the same provider actor, ownership and audit attribution are
