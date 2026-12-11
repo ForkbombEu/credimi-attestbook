@@ -138,8 +138,8 @@ export function serializeDraftDocument(document: DraftContentDocument): string {
         attestationLoS: attestation.attestationLoS,
         bindingType: attestation.bindingType,
         supportedFormats: attestation.supportedFormats,
-        // The JSON editor is the only authority control until the dedicated
-        // editor slice lands, so preserve declarations it does not render.
+        // Preserve the authored declarations through every edit; the dedicated
+        // controls replace them entry by entry and keep an empty set omitted.
         ...(attestation.trustedAuthorities === undefined ||
         attestation.trustedAuthorities.length === 0
           ? {}

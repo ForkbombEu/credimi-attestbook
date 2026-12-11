@@ -14,6 +14,7 @@ import type { SessionController } from './session'
 import type {
   CredentialSchemaDocument,
   DraftRulebook,
+  DraftTrustAuthority,
   DraftValidationReport,
   PublicationReadiness,
   Rulebook,
@@ -48,6 +49,32 @@ const DRAFT: DraftRulebook = {
   schemaReferences: [],
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
+}
+
+const DRAFT_AUTHORITIES: readonly DraftTrustAuthority[] = [
+  {
+    frameworkType: 'etsi_tl',
+    value: 'https://lists.example.org/pid-trusted-list',
+    isLOTE: false,
+  },
+  {
+    frameworkType: 'etsi_tl',
+    value: 'https://lists.example.org/pid-lote',
+    isLOTE: true,
+  },
+  {
+    frameworkType: 'aki',
+    value: 'AAECAwQFBgcICQoLDA0ODw',
+  },
+  {
+    frameworkType: 'openid_federation',
+    value: 'https://federation.example.org/entities/pid-issuer',
+  },
+]
+
+const DRAFT_WITH_AUTHORITIES: DraftRulebook = {
+  ...DRAFT,
+  attestations: [{ ...DRAFT.attestations[0]!, trustedAuthorities: DRAFT_AUTHORITIES }],
 }
 
 const SCHEMA_TEXT = JSON.stringify({
@@ -226,6 +253,58 @@ function attestationForm(): HTMLElement {
   return form
 }
 
+function trustAuthorityForm(): HTMLElement {
+  const form = screen
+    .getByRole('button', { name: 'Save trust authority' })
+    .closest('.trust-authority-form')
+  if (!(form instanceof HTMLElement)) {
+    throw new Error('the trust-authority form must render')
+  }
+  return form
+}
+
+function authorityRows(attestationName: string): readonly HTMLElement[] {
+  return Array.from(
+    attestationCard(attestationName).querySelectorAll<HTMLElement>('.trust-authority-row'),
+  )
+}
+
+/** Adds one declaration through the inline form, leaving the document changed. */
+async function addTrustAuthorityThroughForm(
+  user: UserEvent,
+  attestationName: string,
+  fields: {
+    readonly model: 'etsi_tl' | 'aki' | 'openid_federation'
+    readonly value: string
+    readonly listKind?: 'tl' | 'lote'
+  },
+): Promise<void> {
+  const card = attestationCard(attestationName)
+  await user.click(within(card).getByRole('button', { name: 'Add trust authority' }))
+  const form = trustAuthorityForm()
+  if (fields.model !== 'etsi_tl') {
+    await user.selectOptions(within(form).getByLabelText('Authority model'), fields.model)
+  }
+  const valueLabel =
+    fields.model === 'etsi_tl'
+      ? 'List URL'
+      : fields.model === 'aki'
+        ? 'Authority Key Identifier'
+        : 'Entity Identifier URL'
+  await user.type(within(form).getByLabelText(valueLabel), fields.value)
+  if (fields.listKind === 'lote') {
+    await user.click(
+      within(form).getByRole('radio', {
+        name: 'List of Trusted Entities (ETSI TS 119 602)',
+      }),
+    )
+  }
+  await user.click(within(form).getByRole('button', { name: 'Save trust authority' }))
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: 'Save trust authority' })).not.toBeInTheDocument(),
+  )
+}
+
 function renderEditor(
   api: EditorApi,
   options: {
@@ -382,6 +461,7 @@ describe('rulebook draft editor', () => {
       await screen.findByRole('heading', { name: 'Sign in to author rulebooks' }),
     ).toBeVisible()
     expect(screen.queryByRole('heading', { name: 'Attestation types' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add trust authority' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute(
       'href',
       '/login?next=%2Frulebooks%2Frulebook-1%2Fedit',
@@ -1149,6 +1229,226 @@ describe('rulebook draft editor', () => {
     ])
   })
 
+  test('adds all three authority models and both ETSI list kinds, then saves them', async () => {
+    const replaceDraft = vi.fn(async (_rulebookId: string, _request: SaveDraftRequest) => DRAFT)
+    const api = editor({ replaceDraft })
+    const user = userEvent.setup()
+    renderEditor(api, { rulebookId: DRAFT.id })
+
+    await screen.findByRole('heading', { name: 'Attestation types' })
+    await addTrustAuthorityThroughForm(user, 'Person Identification Data', {
+      model: 'etsi_tl',
+      value: 'https://lists.example.org/pid-trusted-list',
+    })
+    await addTrustAuthorityThroughForm(user, 'Person Identification Data', {
+      model: 'etsi_tl',
+      value: 'https://lists.example.org/pid-lote',
+      listKind: 'lote',
+    })
+    await addTrustAuthorityThroughForm(user, 'Person Identification Data', {
+      model: 'aki',
+      value: 'AAECAwQFBgcICQoLDA0ODw',
+    })
+    await addTrustAuthorityThroughForm(user, 'Person Identification Data', {
+      model: 'openid_federation',
+      value: 'https://federation.example.org/entities/pid-issuer',
+    })
+
+    const rows = authorityRows('Person Identification Data')
+    expect(rows).toHaveLength(4)
+    expect(within(rows[0]!).getByText('Trusted List (ETSI TS 119 612)')).toBeVisible()
+    expect(within(rows[1]!).getByText('List of Trusted Entities (ETSI TS 119 602)')).toBeVisible()
+    expect(within(rows[2]!).getByText('X.509 Authority Key Identifier')).toBeVisible()
+    expect(within(rows[3]!).getByText('OpenID Federation')).toBeVisible()
+    expect(within(rows[0]!).getByText('https://lists.example.org/pid-trusted-list')).toBeVisible()
+    expect(within(rows[1]!).getByText('https://lists.example.org/pid-lote')).toBeVisible()
+    expect(within(rows[2]!).getByText('AAECAwQFBgcICQoLDA0ODw')).toBeVisible()
+    expect(
+      within(rows[3]!).getByText('https://federation.example.org/entities/pid-issuer'),
+    ).toBeVisible()
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(replaceDraft).toHaveBeenCalled())
+    const request = replaceDraft.mock.calls[0]?.[1] as {
+      readonly attestations: readonly {
+        readonly trustedAuthorities: readonly DraftTrustAuthority[]
+      }[]
+    }
+    // The list flag is explicit only for `etsi_tl`, and both kinds are stored.
+    expect(request.attestations[0]?.trustedAuthorities).toEqual(DRAFT_AUTHORITIES)
+  })
+
+  test('reopens saved declarations and edits or removes them', async () => {
+    const replaceDraft = vi.fn(
+      async (_rulebookId: string, _request: SaveDraftRequest) => DRAFT_WITH_AUTHORITIES,
+    )
+    const api = editor({
+      getDraft: vi.fn(async () => DRAFT_WITH_AUTHORITIES),
+      replaceDraft,
+    })
+    const user = userEvent.setup()
+    renderEditor(api, { rulebookId: DRAFT.id })
+
+    await screen.findByRole('heading', { name: 'Attestation types' })
+    expect(authorityRows('Person Identification Data')).toHaveLength(4)
+
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Edit trust authority 2 for Person Identification Data',
+      }),
+    )
+    const form = trustAuthorityForm()
+    expect(within(form).getByLabelText('Authority model')).toHaveValue('etsi_tl')
+    expect(within(form).getByLabelText('List URL')).toHaveValue(
+      'https://lists.example.org/pid-lote',
+    )
+    expect(
+      within(form).getByRole('radio', {
+        name: 'List of Trusted Entities (ETSI TS 119 602)',
+      }),
+    ).toBeChecked()
+    const listUrl = within(form).getByLabelText('List URL')
+    await user.clear(listUrl)
+    await user.type(listUrl, 'https://lists.example.org/pid-lote-v2')
+    await user.click(within(form).getByRole('button', { name: 'Save trust authority' }))
+
+    expect(
+      within(authorityRows('Person Identification Data')[1]!).getByText(
+        'https://lists.example.org/pid-lote-v2',
+      ),
+    ).toBeVisible()
+
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Remove trust authority 3 for Person Identification Data',
+      }),
+    )
+    const remaining = authorityRows('Person Identification Data')
+    expect(remaining).toHaveLength(3)
+    expect(within(remaining[2]!).getByText('OpenID Federation')).toBeVisible()
+    expect(screen.queryByText('AAECAwQFBgcICQoLDA0ODw')).not.toBeInTheDocument()
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(replaceDraft).toHaveBeenCalled())
+    const request = replaceDraft.mock.calls[0]?.[1] as {
+      readonly attestations: readonly {
+        readonly trustedAuthorities: readonly DraftTrustAuthority[]
+      }[]
+    }
+    expect(request.attestations[0]?.trustedAuthorities).toEqual([
+      DRAFT_AUTHORITIES[0]!,
+      {
+        frameworkType: 'etsi_tl',
+        value: 'https://lists.example.org/pid-lote-v2',
+        isLOTE: true,
+      },
+      DRAFT_AUTHORITIES[3]!,
+    ])
+  })
+
+  test('drops the obsolete list flag when the authority model changes', async () => {
+    const replaceDraft = vi.fn(async (_rulebookId: string, _request: SaveDraftRequest) => DRAFT)
+    const api = editor({ replaceDraft })
+    const user = userEvent.setup()
+    renderEditor(api, { rulebookId: DRAFT.id })
+
+    await screen.findByRole('heading', { name: 'Attestation types' })
+    await user.click(
+      within(attestationCard('Person Identification Data')).getByRole('button', {
+        name: 'Add trust authority',
+      }),
+    )
+    const form = trustAuthorityForm()
+    await user.click(
+      within(form).getByRole('radio', {
+        name: 'List of Trusted Entities (ETSI TS 119 602)',
+      }),
+    )
+    await user.selectOptions(within(form).getByLabelText('Authority model'), 'aki')
+    expect(within(form).queryByText('List kind')).not.toBeInTheDocument()
+    await user.type(
+      within(form).getByLabelText('Authority Key Identifier'),
+      'AAECAwQFBgcICQoLDA0ODw',
+    )
+    await user.click(within(form).getByRole('button', { name: 'Save trust authority' }))
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(replaceDraft).toHaveBeenCalled())
+    const request = replaceDraft.mock.calls[0]?.[1] as {
+      readonly attestations: readonly {
+        readonly trustedAuthorities: readonly DraftTrustAuthority[]
+      }[]
+    }
+    expect(request.attestations[0]?.trustedAuthorities).toEqual([
+      { frameworkType: 'aki', value: 'AAECAwQFBgcICQoLDA0ODw' },
+    ])
+    expect('isLOTE' in (request.attestations[0]?.trustedAuthorities[0] ?? {})).toBe(false)
+  })
+
+  test('surfaces a server finding by row and associates it with the controls', async () => {
+    const api = editor({
+      getDraft: vi.fn(async () => DRAFT_WITH_AUTHORITIES),
+      validateDraft: vi.fn(async () =>
+        report({
+          valid: false,
+          saveable: false,
+          diagnostics: [
+            {
+              severity: 'error',
+              code: 'invalid_member_value',
+              message:
+                'attestations[0].trustedAuthorities[0].isLOTE is only allowed for frameworkType "etsi_tl"',
+              path: 'attestations.0.trustedAuthorities.0.isLOTE',
+            },
+          ],
+        }),
+      ),
+    })
+    renderEditor(api, { rulebookId: DRAFT.id })
+
+    await screen.findByRole('heading', { name: 'Attestation types' })
+    const row = authorityRows('Person Identification Data')[0]!
+    expect(await within(row).findByText(/only allowed for frameworkType/)).toBeVisible()
+    const editButton = within(row).getByRole('button', {
+      name: 'Edit trust authority 1 for Person Identification Data',
+    })
+    const findingsId = editButton.getAttribute('aria-describedby')
+    expect(findingsId).not.toBeNull()
+    expect(document.getElementById(findingsId!)).toHaveTextContent(/only allowed for frameworkType/)
+
+    const user = userEvent.setup()
+    await user.click(editButton)
+    // The same server finding stays visible and associated while editing.
+    expect(within(trustAuthorityForm()).getByText(/only allowed for frameworkType/)).toBeVisible()
+  })
+
+  test('shows trust authorities read-only for a published rulebook', async () => {
+    const api = editor({
+      getDraft: vi.fn(async () => ({
+        ...DRAFT_WITH_AUTHORITIES,
+        publicationStatus: 'published' as const,
+      })),
+    })
+    renderEditor(api, { rulebookId: DRAFT.id })
+
+    expect(await screen.findByText('This rulebook is published.')).toBeVisible()
+    expect(authorityRows('Person Identification Data')).toHaveLength(4)
+    expect(screen.getByRole('button', { name: 'Add trust authority' })).toBeDisabled()
+    expect(
+      screen.getByRole('button', {
+        name: 'Edit trust authority 1 for Person Identification Data',
+      }),
+    ).toBeDisabled()
+    expect(
+      screen.getByRole('button', {
+        name: 'Remove trust authority 1 for Person Identification Data',
+      }),
+    ).toBeDisabled()
+  })
+
   test('keeps a binding type outside the TS11 vocabulary visible and unchanged when editing', async () => {
     const legacy: DraftRulebook = {
       ...DRAFT,
@@ -1515,6 +1815,70 @@ describe('rulebook draft editor', () => {
         within(createdRow as HTMLElement).getByRole('button', { name: 'Check readiness' }),
       ).toBeVisible()
       expect(within(lifecycle).getByText('Immutable')).toBeVisible()
+    })
+
+    test('reopens the inherited trust authorities for editing in the new version', async () => {
+      const replaceDraft = vi.fn(
+        async (_rulebookId: string, _request: SaveDraftRequest) => DRAFT_WITH_AUTHORITIES,
+      )
+      const api = publishedApi({
+        getDraft: vi.fn(async () => ({
+          ...DRAFT_WITH_AUTHORITIES,
+          publicationStatus: 'published' as const,
+        })),
+        replaceDraft,
+      })
+      const user = userEvent.setup()
+      renderEditor(api, { rulebookId: DRAFT.id })
+
+      expect(
+        await screen.findByRole('heading', { name: 'Create a new version of PID Rulebook' }),
+      ).toBeVisible()
+      expect(authorityRows('Person Identification Data')).toHaveLength(4)
+      expect(
+        screen.getByRole('button', {
+          name: 'Edit trust authority 1 for Person Identification Data',
+        }),
+      ).toBeDisabled()
+
+      const panel = screen.getByRole('region', { name: 'Create a new version' })
+      await user.type(within(panel).getByLabelText('New version label'), '1.1.0')
+      await user.click(within(panel).getByRole('button', { name: 'Create new version' }))
+
+      await waitFor(() => expect(api.createVersion).toHaveBeenCalled())
+      expect(await screen.findByRole('heading', { name: 'Edit PID Rulebook draft' })).toBeVisible()
+      expect(
+        screen.getByRole('button', {
+          name: 'Edit trust authority 1 for Person Identification Data',
+        }),
+      ).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'Add trust authority' })).toBeEnabled()
+
+      await user.click(
+        screen.getByRole('button', {
+          name: 'Edit trust authority 1 for Person Identification Data',
+        }),
+      )
+      const listUrl = within(trustAuthorityForm()).getByLabelText('List URL')
+      await user.clear(listUrl)
+      await user.type(listUrl, 'https://lists.example.org/pid-trusted-list-v2')
+      await user.click(
+        within(trustAuthorityForm()).getByRole('button', { name: 'Save trust authority' }),
+      )
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled())
+      await user.click(screen.getByRole('button', { name: 'Save draft' }))
+      await waitFor(() => expect(replaceDraft).toHaveBeenCalled())
+      const request = replaceDraft.mock.calls[0]?.[1] as {
+        readonly attestations: readonly {
+          readonly trustedAuthorities: readonly DraftTrustAuthority[]
+        }[]
+      }
+      expect(request.attestations[0]?.trustedAuthorities[0]).toEqual({
+        frameworkType: 'etsi_tl',
+        value: 'https://lists.example.org/pid-trusted-list-v2',
+        isLOTE: false,
+      })
     })
 
     test('requires a version label before calling the API', async () => {

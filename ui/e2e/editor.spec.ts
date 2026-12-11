@@ -156,6 +156,17 @@ test.describe('rulebook draft editor against the real API', () => {
     await expect(page.getByRole('heading', { name: 'Attestation types' })).toBeVisible()
     await expect(page.getByLabel('Draft JSON')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Save draft' })).toBeEnabled()
+
+    // The seeded draft's trust-authority declarations render under the
+    // attestation type with their model and explicit ETSI list kind.
+    const authorities = page.locator('.trust-authorities')
+    await expect(authorities.getByRole('heading', { name: 'Trust authorities' })).toBeVisible()
+    await expect(authorities.getByText('Trusted List (ETSI TS 119 612)')).toBeVisible()
+    await expect(authorities.getByText('List of Trusted Entities (ETSI TS 119 602)')).toBeVisible()
+    await expect(authorities.getByText('X.509 Authority Key Identifier')).toBeVisible()
+    await expect(authorities.getByText('OpenID Federation')).toBeVisible()
+    await expect(authorities.getByText('https://lists.example.org/payment-lote')).toBeVisible()
+    await expect(authorities.getByRole('button', { name: 'Add trust authority' })).toBeEnabled()
   })
 
   test('persists an authorized session draft edit and does not change a published snapshot', async ({

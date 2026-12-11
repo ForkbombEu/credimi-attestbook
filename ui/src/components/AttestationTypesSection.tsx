@@ -23,10 +23,16 @@ import {
   schemaControlAttestations,
   type SchemaControlAttestation,
 } from '../schema-reference'
-import type { DraftContentDocument, DraftSchemaReference, HostedSchema } from '../types'
+import type {
+  DraftContentDocument,
+  DraftDiagnostic,
+  DraftSchemaReference,
+  HostedSchema,
+} from '../types'
 import { Alert } from './Alert'
 import { GuideLink } from './GuideLink'
 import { SchemaReferenceControls } from './SchemaReferenceControls'
+import { TrustAuthorityControls } from './TrustAuthorityControls'
 
 interface AttestationTypesSectionProps {
   readonly api: EditorApi
@@ -35,6 +41,8 @@ interface AttestationTypesSectionProps {
   readonly disabled: boolean
   readonly csrfToken: string | null
   readonly hostedSchemas: ReadonlyMap<string, HostedSchema>
+  /** Live validation findings; trust-authority errors are surfaced by row. */
+  readonly diagnostics: readonly DraftDiagnostic[]
   readonly onDocumentChange: (text: string) => void
   readonly onSessionExpired: () => void
 }
@@ -271,6 +279,7 @@ export function AttestationTypesSection({
   disabled,
   csrfToken,
   hostedSchemas,
+  diagnostics,
   onDocumentChange,
   onSessionExpired,
 }: AttestationTypesSectionProps) {
@@ -357,87 +366,102 @@ export function AttestationTypesSection({
             No attestation types yet. Add one to describe the credentials this rulebook covers.
           </p>
         ) : null}
-        {attestations.map((attestation) => (
-          <article
-            className="attestation-card"
-            key={attestation.index}
-            aria-labelledby={`${prefix}-attestation-${attestation.index}`}
-          >
-            <div className="attestation-card__header">
-              <div className="attestation-card__summary">
-                <h3
-                  className="attestation-card__title"
-                  id={`${prefix}-attestation-${attestation.index}`}
-                >
-                  {attestation.name}
-                </h3>
-                <p className="attestation-card__meta">
-                  <span>
-                    Level of assurance: <code>{attestation.attestationLoS ?? 'not declared'}</code>
-                  </span>
-                  <span>
-                    Binding type: <code>{attestation.bindingType ?? 'not declared'}</code>
-                  </span>
-                  <span>
-                    Formats:{' '}
-                    {attestation.formats.length === 0
-                      ? 'none'
-                      : attestation.formats
-                          .map((format) => credentialFormatLabel(format))
-                          .join(', ')}
-                  </span>
-                </p>
+        {attestations.map((attestation) => {
+          const raw = document.attestations[attestation.index]
+          return (
+            <article
+              className="attestation-card"
+              key={attestation.index}
+              aria-labelledby={`${prefix}-attestation-${attestation.index}`}
+            >
+              <div className="attestation-card__header">
+                <div className="attestation-card__summary">
+                  <h3
+                    className="attestation-card__title"
+                    id={`${prefix}-attestation-${attestation.index}`}
+                  >
+                    {attestation.name}
+                  </h3>
+                  <p className="attestation-card__meta">
+                    <span>
+                      Level of assurance:{' '}
+                      <code>{attestation.attestationLoS ?? 'not declared'}</code>
+                    </span>
+                    <span>
+                      Binding type: <code>{attestation.bindingType ?? 'not declared'}</code>
+                    </span>
+                    <span>
+                      Formats:{' '}
+                      {attestation.formats.length === 0
+                        ? 'none'
+                        : attestation.formats
+                            .map((format) => credentialFormatLabel(format))
+                            .join(', ')}
+                    </span>
+                  </p>
+                </div>
+                <div className="schema-row__actions">
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => {
+                      setEditing(attestation.index)
+                      setAdding(false)
+                      setNotice(null)
+                      setFormError(null)
+                    }}
+                    disabled={disabled}
+                    aria-label={`Edit attestation ${attestation.name}`}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => handleRemove(attestation)}
+                    disabled={disabled}
+                    aria-label={`Remove attestation ${attestation.name}`}
+                  >
+                    Remove
+                  </button>
+                </div>
               </div>
-              <div className="schema-row__actions">
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  onClick={() => {
-                    setEditing(attestation.index)
-                    setAdding(false)
-                    setNotice(null)
-                    setFormError(null)
-                  }}
-                  disabled={disabled}
-                  aria-label={`Edit attestation ${attestation.name}`}
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  onClick={() => handleRemove(attestation)}
-                  disabled={disabled}
-                  aria-label={`Remove attestation ${attestation.name}`}
-                >
-                  Remove
-                </button>
-              </div>
-            </div>
 
-            {editing === attestation.index ? (
-              <AttestationForm
-                key={`edit-${attestation.index}`}
-                initial={draftOf(attestation)}
+              {editing === attestation.index ? (
+                <AttestationForm
+                  key={`edit-${attestation.index}`}
+                  initial={draftOf(attestation)}
+                  disabled={disabled}
+                  onSave={(draft) => handleSave(attestation.index, draft)}
+                  onCancel={() => setEditing(null)}
+                />
+              ) : null}
+
+              {raw === undefined ? null : (
+                <TrustAuthorityControls
+                  attestation={raw}
+                  attestationIndex={attestation.index}
+                  documentText={documentText}
+                  disabled={disabled}
+                  diagnostics={diagnostics}
+                  onDocumentChange={onDocumentChange}
+                />
+              )}
+
+              <SchemaReferenceControls
+                api={api}
+                attestationIndex={attestation.index}
+                document={document}
+                documentText={documentText}
                 disabled={disabled}
-                onSave={(draft) => handleSave(attestation.index, draft)}
-                onCancel={() => setEditing(null)}
+                csrfToken={csrfToken}
+                hostedSchemas={hostedSchemas}
+                onDocumentChange={onDocumentChange}
+                onSessionExpired={onSessionExpired}
               />
-            ) : null}
-
-            <SchemaReferenceControls
-              api={api}
-              attestationIndex={attestation.index}
-              document={document}
-              documentText={documentText}
-              disabled={disabled}
-              csrfToken={csrfToken}
-              hostedSchemas={hostedSchemas}
-              onDocumentChange={onDocumentChange}
-              onSessionExpired={onSessionExpired}
-            />
-          </article>
-        ))}
+            </article>
+          )
+        })}
       </div>
 
       {adding ? (

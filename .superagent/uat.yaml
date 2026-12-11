@@ -60,6 +60,19 @@
 # retried after failure. Capture status/timing separately with its own command,
 # for example:
 #   curl -sS -o /dev/null -w 'http=%{http_code} time_total=%{time_total}s\n' http://127.0.0.1:3000/api/v1/... > artifacts/<name>-timing.txt
+#
+# Do not put a shell assignment, command substitution or variable in any
+# command that writes an artifact, even when the command also starts with
+# `curl` or `chromium`. The gate rejects the artifact when the writing command
+# contains forms such as:
+#   ID=$(cat id.txt); curl ... http://127.0.0.1:3000/api/v1/rulebooks/$ID/draft | tee artifacts/draft.txt
+#   chromium ... --screenshot=artifacts/draft.png "http://127.0.0.1:3000/rulebooks/$ID/edit"
+# Read the id, URL or token in a separate command that writes no artifact, then
+# paste the literal value into each evidence command. Accepted forms are:
+#   curl -sS -i http://127.0.0.1:3000/api/v1/rulebooks/<literal-id>/draft | tee artifacts/draft.txt
+#   chromium --headless --no-sandbox --disable-gpu --screenshot=artifacts/draft.png http://127.0.0.1:3000/rulebooks/<literal-id>/edit
+# Keep a capture command free of `&&`, `;` and further reads, so the artifact's
+# only content is the one application response named by that command.
 version: 1
 default_environment: local
 environments:

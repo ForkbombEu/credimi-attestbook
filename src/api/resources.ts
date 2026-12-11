@@ -37,6 +37,7 @@ import type {
   Rulebook,
   RulebookVersion,
   SchemaReference,
+  TrustAuthority,
 } from '../registry/types'
 import type { RulebookVersionDocument } from '../registry/versioning'
 import { credentialSchemaDocumentUrl, sha256Sri } from '../public-urls'
@@ -222,6 +223,13 @@ export function toSchemaReferenceResource(
   })
 }
 
+/** Public projection of one trust-authority declaration (#163). */
+export function toTrustAuthorityResource(authority: TrustAuthority) {
+  return authority.frameworkType === 'etsi_tl'
+    ? { frameworkType: 'etsi_tl' as const, value: authority.value, isLOTE: authority.isLOTE }
+    : { frameworkType: authority.frameworkType, value: authority.value }
+}
+
 export function toAttestationResource(
   attestation: AttestationType,
   schemaReferences: readonly SchemaReference[],
@@ -234,11 +242,7 @@ export function toAttestationResource(
     attestationLoS: attestation.attestationLoS,
     bindingType: attestation.bindingType,
     supportedFormats: [...attestation.supportedFormats],
-    trustedAuthorities: attestation.trustedAuthorities.map((authority) =>
-      authority.frameworkType === 'etsi_tl'
-        ? { frameworkType: 'etsi_tl', value: authority.value, isLOTE: authority.isLOTE }
-        : { frameworkType: authority.frameworkType, value: authority.value },
-    ),
+    trustedAuthorities: attestation.trustedAuthorities.map(toTrustAuthorityResource),
     createdAt: attestation.createdAt,
     schemaReferences: schemaReferences.map((reference) =>
       toSchemaReferenceResource(reference, hostedFor),
@@ -280,11 +284,7 @@ export function toDraftRulebookResource(
       attestationLoS: attestation.attestationLoS,
       bindingType: attestation.bindingType,
       supportedFormats: [...attestation.supportedFormats],
-      trustedAuthorities: attestation.trustedAuthorities.map((authority) =>
-        authority.frameworkType === 'etsi_tl'
-          ? { frameworkType: 'etsi_tl', value: authority.value, isLOTE: authority.isLOTE }
-          : { frameworkType: authority.frameworkType, value: authority.value },
-      ),
+      trustedAuthorities: attestation.trustedAuthorities.map(toTrustAuthorityResource),
       schemaReferences: (referencesByAttestation.get(attestation.id) ?? []).map((reference) =>
         toDraftSchemaReferenceResource(reference, hostedFor),
       ),
@@ -319,9 +319,11 @@ function toVersionSchemaReferenceResource(
 }
 
 /**
- * Public inspection projection of one exact frozen snapshot (#103). The
+ * Public inspection projection of one exact frozen snapshot (#103/#164). The
  * snapshot's persisted members are copied unchanged; only the derived
- * hosted-document association is added for display.
+ * hosted-document association is added for display. Trust-authority
+ * declarations are frozen bytes, so an attestation without the member is
+ * projected as an empty collection rather than as a missing field.
  */
 export function toRulebookVersionSchemaReferencesResource(
   version: RulebookVersion,
@@ -335,6 +337,7 @@ export function toRulebookVersionSchemaReferencesResource(
     publishedAt: version.publishedAt,
     attestations: document.attestations.map((attestation) => ({
       name: attestation.name,
+      trustedAuthorities: (attestation.trustedAuthorities ?? []).map(toTrustAuthorityResource),
       schemaReferences: attestation.schemaReferences.map((reference) =>
         toVersionSchemaReferenceResource(reference, hostedFor),
       ),

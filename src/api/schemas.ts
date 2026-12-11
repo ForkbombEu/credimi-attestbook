@@ -311,9 +311,11 @@ export const versionSchemaReferenceSchema = z.object({
 })
 
 /**
- * Public inspection of one exact rulebook version's schema references. The
+ * Public inspection of one exact rulebook version's references. The
  * `version`/`contentDigest` pair pins which immutable snapshot was read, so the
- * view can name the exact version a hosted document is referenced by.
+ * view can name the exact version a hosted document is referenced by. Each
+ * attestation group carries the trust-authority declarations frozen in that
+ * snapshot alongside its schema references.
  */
 export const rulebookVersionSchemaReferencesSchema = z.object({
   version: z.string(),
@@ -323,6 +325,7 @@ export const rulebookVersionSchemaReferencesSchema = z.object({
   attestations: z.array(
     z.object({
       name: z.string(),
+      trustedAuthorities: z.array(TRUST_AUTHORITY_SCHEMA),
       schemaReferences: z.array(versionSchemaReferenceSchema),
     }),
   ),

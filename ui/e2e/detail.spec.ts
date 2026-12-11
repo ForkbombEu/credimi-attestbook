@@ -189,10 +189,15 @@ test.describe('rulebook detail against the real API', () => {
     await page.getByRole('button', { name: 'Inspect references for version 1.0' }).click()
 
     const panel = page.locator('.version-references')
-    await expect(
-      panel.getByRole('heading', { name: 'Schema references in version 1.0' }),
-    ).toBeVisible()
+    await expect(panel.getByRole('heading', { name: 'References in version 1.0' })).toBeVisible()
     await expect(panel.getByText(/Exact frozen version/)).toBeVisible()
+    // The frozen snapshot's trust-authority declarations are shown read-only,
+    // with the explicit ETSI list kind; they are declarations, not a trust
+    // evaluation.
+    await expect(panel.getByRole('heading', { name: 'Trust authorities', level: 5 })).toBeVisible()
+    await expect(panel.getByText('List of Trusted Entities (ETSI TS 119 602)')).toBeVisible()
+    await expect(panel.getByText('https://lists.example.org/pid-lote')).toBeVisible()
+    await expect(panel.getByText(/does not fetch them/)).toBeVisible()
     await expect(
       panel
         .getByRole('link', { name: /Download the JSON Schema 2020-12 document for mso_mdoc/ })

@@ -202,7 +202,7 @@ in Phase 1.
 | `POST` | `/api/v1/rulebooks/{rulebookId}/versions` | yes | `201` + `Location` | Freeze the current working copy as a new draft version. |
 | `GET` | `/api/v1/rulebooks/{rulebookId}/versions/{version}` | no | `200` | One version record and its content digest. |
 | `GET` | `/api/v1/rulebooks/{rulebookId}/versions/{version}/content` | no | `200` | The exact snapshot bytes; `Content-Digest` and `ETag` carry the SHA-256. A frozen attestation type carries its stable `schemaId` and its `trustedAuthorities` when its set was non-empty; the authorities member is absent for an empty or pre-feature set, and a pre-feature snapshot has no `schemaId` (the catalogue resolves it through the durable legacy mapping). |
-| `GET` | `/api/v1/rulebooks/{rulebookId}/versions/{version}/schema-references` | no | `200` | Schema references frozen in the exact version snapshot, grouped by attestation type plus rulebook-level references. A reference whose exact URI is a stored AttestBook document carries its hosted media type, SHA-256 digest, SRI pin and permanent URL; every other value is reported as external. The snapshot bytes are never rewritten. |
+| `GET` | `/api/v1/rulebooks/{rulebookId}/versions/{version}/schema-references` | no | `200` | Frozen references of the exact version snapshot, grouped by attestation type plus rulebook-level references. Each attestation group also carries its frozen `trustedAuthorities` as declarations, with a pre-feature snapshot reported as an empty collection. A schema reference whose exact URI is a stored AttestBook document carries its hosted media type, SHA-256 digest, SRI pin and permanent URL; every other value is reported as external. The snapshot bytes are never rewritten. |
 | `POST` | `/api/v1/rulebooks/{rulebookId}/versions/{version}/publish` | yes | `200` | Publish the owning provider's draft version. Answers `409 conflict` without changing state when the `credential_types` readiness check fails; `409 immutable` for a historical version. |
 | `POST` | `/api/v1/rulebooks/{rulebookId}/versions/{version}/refresh` | yes | `200` | Re-snapshot a draft version from the current working copy; an unchanged snapshot is a no-op and published/historical versions answer `409 immutable`. |
 | `GET` | `/api/v1/rulebooks/{rulebookId}/versions/{version}/compare?to={version}` | no | `200` | Deterministic structural comparison of two snapshots. Identity fields are excluded and changes are JSON Pointer paths sorted by path. |
@@ -1045,8 +1045,12 @@ add a `hostedSchema` member to every reference (issue #103):
 - `GET .../versions/{version}/schema-references` reads the exact frozen snapshot for that
   version and groups its references by attestation type, plus rulebook-level references. It
   reports the version label, content digest, status and publication time so a consumer can
-  name the exact version a hosted document is referenced by. The snapshot bytes themselves
-  are never rewritten and remain the export artifact.
+  name the exact version a hosted document is referenced by. Each attestation group also
+  carries the snapshot's `trustedAuthorities` declarations, with the explicit `isLOTE` list
+  kind for `etsi_tl`; a pre-feature snapshot without the member is reported as an empty
+  collection. The values are declarations only: they are not fetched, approved or evaluated
+  as issuer trust. The snapshot bytes themselves are never rewritten and remain the export
+  artifact.
 - The UI compares the persisted `integrity` pin with the stored document's `sha256-<base64>`
   value and reports a missing or mismatching pin rather than presenting it as verified.
   See [`docs/schema-authoring.md`](schema-authoring.md) for the complete local authoring,

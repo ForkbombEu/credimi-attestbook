@@ -756,9 +756,25 @@ product snapshot and the TS11 `SchemaMeta` projection remain distinct representa
 editor projects the authored declarations into `trustedAuthorities` for TS11 vocabulary and
 sub-qualifier validation, but it does not produce or sign a standards catalogue response.
 
+Issue #164 adds the authoring client and the frozen display over the same stored contract. The
+draft editor's per-attestation **Trust authorities** section adds, edits and removes
+declarations through the ordinary save path, offering the three framework models and the
+explicit list kind; switching models rebuilds the payload so `isLOTE` is sent only for
+`etsi_tl`. Local form checks mirror the registry's URI, base64url and duplicate rules for
+immediate feedback, and the live report's findings under
+`attestations.<n>.trustedAuthorities...` render beside the affected row. The public
+`GET .../versions/{version}/schema-references` projection carries each frozen attestation
+group's `trustedAuthorities`, and the detail page's **Inspect references** panel renders them
+read-only, grouped by attestation type and labelled with the list kind or model. The display
+is explicitly a declaration: no value is fetched, no list is approved and no issuer trust is
+evaluated.
+
 Tests: `src/registry/trust-authorities.test.ts`, `src/api/trust-authorities.test.ts`,
-`src/editor/draft.test.ts`, `src/lifecycle/version-diff.test.ts`,
-`src/standards/ts11-codec.test.ts`, and the migration test in `src/db/migrations.test.ts`.
+`src/api/version-schema-references.test.ts`, `src/editor/draft.test.ts`,
+`src/lifecycle/version-diff.test.ts`, `src/standards/ts11-codec.test.ts`,
+`ui/src/trust-authority.test.ts`, `ui/src/RulebookDraftEditorPage.test.tsx`,
+`ui/src/RulebookDetailPage.test.tsx`, and the migration test in
+`src/db/migrations.test.ts`.
 
 ### 6.10 Published TS11 SchemaMeta projection
 

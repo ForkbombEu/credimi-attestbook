@@ -117,8 +117,12 @@ Implemented by these slices:
   - version history, newest first, with label, status, specification, SHA-256 content
     digest, creation/publication dates and an export of each exact immutable snapshot;
   - **Inspect references** on each version reads the exact frozen snapshot and shows its
-    schema references grouped by attestation type plus rulebook-level references, with the
-    same hosted/external download behaviour, the version label and the pinned content digest;
+    trust-authority declarations and schema references grouped by attestation type plus
+    rulebook-level references. Authority rows are read-only, scoped to their attestation type
+    and labelled with the explicit ETSI list kind or authority model; the panel states that
+    the values are declarations and are never fetched, approved or validated as issuer trust.
+    Schema references keep the same hosted/external download behaviour, and the panel shows
+    the version label and pinned content digest;
   - a `?version=<label>` query (the public TS11 catalogue's version-bound rulebook link)
     opens that exact frozen version's references panel automatically; an unknown label
     leaves the ordinary version history unchanged;
@@ -502,6 +506,23 @@ dimensions.
   that format's schema reference. Rulebook-level `schemaReferences` (attestationId null)
   cannot be edited by the form: they are listed read-only and kept unchanged in the saved
   document. The serialized document is internal state; no raw JSON is shown or editable;
+- each attestation card has a **Trust authorities** section and an **Add trust authority**
+  action. A declaration is added, edited or removed through an inline form and applied to the
+  same serialized draft document, so it follows the ordinary save path. The form offers the
+  three TS11 v1.0.1 models: **Trusted List or LoTE** (a free-text **List URL** plus an
+  explicit **List kind** choice between **Trusted List (ETSI TS 119 612)** and **List of
+  Trusted Entities (ETSI TS 119 602)**), **X.509 Authority Key Identifier** (a base64url
+  **Authority Key Identifier** field with base64url guidance) and **OpenID Federation** (an
+  **Entity Identifier URL** field). Switching the model rebuilds the payload, so `isLOTE` is
+  sent only for `etsi_tl`; a manually entered valid value that no suggestion offered is
+  accepted, saved and reopened unchanged. The **List URL** input is the integration point for
+  the separate autocomplete work. Local checks mirror the registry's URI, base64url and
+  duplicate rules only for immediate feedback; live-validation findings under
+  `attestations.<n>.trustedAuthorities...` render beside the affected row and are associated
+  with its Edit control, so a server-rejected declaration is never hidden in the page-wide
+  table. The controls are read-only for a published or historical rulebook and become
+  editable again when **Create new version** reopens the working copy with its inherited
+  rows;
 - each supported format has one schema row inside its attestation, so multiple attestations
   and formats stay unambiguous. A row can **Add schema** or **Edit schema** with
   `Upload/paste schema to AttestBook` or `Use existing external URL` (issue #100). Editing
@@ -971,6 +992,27 @@ viewport, and only the repository link differs.
 | API reference header (`/docs`) | [`docs-header-before.png`](ui/repository-link/docs-header-before.png) | [`docs-header-after.png`](ui/repository-link/docs-header-after.png) |
 | Catalog footer, 390 px | [`catalog-footer-mobile-before.png`](ui/repository-link/catalog-footer-mobile-before.png) | [`catalog-footer-mobile-after.png`](ui/repository-link/catalog-footer-mobile-after.png) |
 | API reference header, 390 px | [`docs-header-mobile-before.png`](ui/repository-link/docs-header-mobile-before.png) | [`docs-header-mobile-after.png`](ui/repository-link/docs-header-mobile-after.png) |
+
+The trust-authority editor slice (issue #164) has before/after captures at 1280×1000 and
+390×844 in the same light theme, taken from the seeded end-to-end server with the same
+`Payment Account Rulebook` draft, the same four seeded trust-authority declarations, the same
+signed-in `Example Issuer` administrator and the same viewport. The baseline is `1832b07`
+(`main` at this slice's merge base, after the typed contract and the suggestion/catalogue
+slices), which loads and preserves the declarations but renders no editor controls or frozen
+display; the after images are from this PR's head. The version pair uses the same published
+`PID Rulebook` version `1.0` and the same **Inspect references** action; only the
+trust-authority section and the frozen declarations differ. The after-only form states show
+the LoTE list kind and the two non-ETSI authority models.
+
+| View | Before (`1832b07`) | After (this slice) |
+| --- | --- | --- |
+| Draft editor: trust-authority rows | [`editor-before.png`](ui/trust-authorities/editor-before.png) | [`editor-after.png`](ui/trust-authorities/editor-after.png) |
+| Version history: frozen trust authorities | [`version-before.png`](ui/trust-authorities/version-before.png) | [`version-after.png`](ui/trust-authorities/version-after.png) |
+| Draft editor: trust-authority rows, 390 px | [`editor-narrow-before.png`](ui/trust-authorities/editor-narrow-before.png) | [`editor-narrow-after.png`](ui/trust-authorities/editor-narrow-after.png) |
+
+The after-only form states are [`form-lote-after.png`](ui/trust-authorities/form-lote-after.png)
+(the **List URL** and explicit **List kind**), [`form-aki-after.png`](ui/trust-authorities/form-aki-after.png)
+and [`form-federation-after.png`](ui/trust-authorities/form-federation-after.png).
 
 ## 5. Tests and evidence
 
