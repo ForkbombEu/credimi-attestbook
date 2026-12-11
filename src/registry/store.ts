@@ -113,6 +113,13 @@ interface RulebookVersionRow {
   readonly published_at: string | null
 }
 
+export interface LegacySchemaIdentityRow {
+  readonly rulebook_version_id: string
+  readonly attestation_name: string
+  readonly schema_id: string
+  readonly created_at: string
+}
+
 interface CredentialSchemaDocumentRow {
   readonly id: string
   readonly provider_id: string
@@ -734,6 +741,65 @@ export class RegistryStore {
       )
       .all(rulebookId)
       .map(toRulebookVersion)
+  }
+
+  /**
+   * Every currently published version across all rulebooks (#168). Historical
+   * versions are superseded and are not part of the public catalogue; the
+   * publication transaction demotes the previous version, so an ordinary
+   * database has at most one published version per rulebook.
+   */
+  listPublishedRulebookVersions(): readonly RulebookVersion[] {
+    return this.database
+      .query<RulebookVersionRow, []>(
+        `SELECT * FROM rulebook_versions
+         WHERE status = 'published'
+         ORDER BY published_at, rowid`,
+      )
+      .all()
+      .map(toRulebookVersion)
+  }
+
+  /**
+   * The durable schema identity of one legacy frozen attestation (#168), or
+   * `null` when no mapping was established. The catalogue projection never
+   * derives identity from the mutable working copy; the server backfills this
+   * table once from unambiguous legacy records.
+   */
+  getLegacySchemaIdentity(versionId: string, attestationName: string): string | null {
+    const row = this.database
+      .query<{ schema_id: string }, [string, string]>(
+        `SELECT schema_id FROM legacy_schema_identities
+         WHERE rulebook_version_id = ? AND attestation_name = ?`,
+      )
+      .get(versionId, attestationName)
+    return row === null ? null : row.schema_id
+  }
+
+  /**
+   * Records one legacy mapping. The insert is identity-checked by the schema
+   * trigger, so an existing mapping is never replaced. Returns `true` only when
+   * this call inserted the row; a concurrent insert is reported as `false`.
+   */
+  insertLegacySchemaIdentity(input: LegacySchemaIdentityRow): boolean {
+    try {
+      this.database
+        .query(
+          `INSERT INTO legacy_schema_identities (
+            rulebook_version_id, attestation_name, schema_id, created_at
+          ) VALUES (?, ?, ?, ?)`,
+        )
+        .run(input.rulebook_version_id, input.attestation_name, input.schema_id, input.created_at)
+      return true
+    } catch (error) {
+      // A concurrent backfill may have won the race; the durable row is the
+      // authority and the caller re-reads it.
+      const message = error instanceof Error ? error.message : ''
+      if (message.includes('legacy schema identity already exists')) {
+        return false
+      }
+      throw error
+    }
   }
 
   findRulebookVersionsByDigest(digest: string): readonly RulebookVersion[] {

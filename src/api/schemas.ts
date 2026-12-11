@@ -13,10 +13,23 @@ import { MAX_ADMIN_PASSWORD_LENGTH, MAX_ADMIN_USERNAME_LENGTH } from '../auth'
 import { ISSUER_FIXTURE_KIND, ISSUER_FIXTURE_NEGATIVE_CATEGORIES } from '../fixtures/types'
 import { CREDENTIAL_SCHEMA_KINDS } from '../registry/types'
 import {
+  MAX_TRUST_LIST_SUGGESTION_LABEL_LENGTH,
+  MAX_TRUST_LIST_SUGGESTION_URL_LENGTH,
+  PUBLISHER_SUGGESTION_STATUSES,
+  TRUST_LIST_SUGGESTION_KINDS,
+  TRUST_LIST_SUGGESTION_SOURCES,
+} from '../suggestions'
+import {
   SUBSCRIPTION_STATES,
   WEBHOOK_DELIVERY_STATUSES,
   WEBHOOK_DELIVERY_TERMINAL_REASONS,
 } from '../subscriptions'
+import {
+  TS11_ATTESTATION_LOS_VALUES,
+  TS11_BINDING_TYPE_VALUES,
+  TS11_FORMAT_VALUES,
+  TS11_FRAMEWORK_TYPE_VALUES,
+} from '../standards'
 import {
   CONFORMANCE_CANONICALIZATION,
   CONFORMANCE_DIGEST_ALGORITHM,
@@ -129,6 +142,31 @@ export const TRUST_AUTHORITY_SCHEMA = z.union([
     value: z.string().min(1),
   }),
 ])
+
+/**
+ * One editor suggestion (#165): a display label, the exact list URL, the list
+ * kind and its source. Publisher entries are a test source and a broken
+ * publication is a labelled fixture. A draft-derived row never carries rulebook
+ * or provider ownership metadata, so those members are optional and only ever
+ * present for a public published reference.
+ */
+export const trustListSuggestionSchema = z.object({
+  label: z.string().min(1).max(MAX_TRUST_LIST_SUGGESTION_LABEL_LENGTH),
+  url: z.string().min(1).max(MAX_TRUST_LIST_SUGGESTION_URL_LENGTH),
+  kind: z.enum(TRUST_LIST_SUGGESTION_KINDS),
+  source: z.enum(TRUST_LIST_SUGGESTION_SOURCES),
+  testSource: z.boolean(),
+  fixture: z.boolean(),
+  rulebookId: z.string().optional(),
+  rulebookName: z.string().optional(),
+})
+
+export const trustListSuggestionListResponseSchema = z.object({
+  data: z.array(trustListSuggestionSchema),
+  publisher: z.object({
+    status: z.enum(PUBLISHER_SUGGESTION_STATUSES),
+  }),
+})
 
 /**
  * The public provider representation used by the catalogue. Publication
@@ -309,6 +347,8 @@ export const rulebookVersionDocumentSchema = z.object({
   attestations: z.array(
     z.object({
       name: z.string(),
+      /** Stable public schema UUID frozen by #168; absent on a legacy snapshot. */
+      schemaId: z.string().optional(),
       attestationLoS: z.string(),
       bindingType: z.string(),
       supportedFormats: z.array(z.string()),
@@ -470,6 +510,7 @@ export const publicationReadinessCheckSchema = z.object({
     'content_valid',
     'standards_profile',
     'attestation_types',
+    'schema_meta_projection',
     'credential_types',
   ]),
   status: PUBLICATION_READINESS_CHECK_STATUS_SCHEMA,
@@ -564,6 +605,122 @@ export const catalogJwksResponseSchema = z.object({
   keys: z.array(catalogJwkSchema),
 })
 
+// ------------------------------------------- TS11 catalogue list/detail (#170)
+
+/**
+ * The bare TS11 v1.0.1 `SchemaMeta` object embedded in a signed catalogue
+ * response. `SchemaMeta` is the catalogue descriptor; the credential schema
+ * bytes it points at are served by `/api/v1/schema-documents/{documentId}/content`
+ * and are a different resource.
+ */
+export const catalogSchemaReferenceSchema = z.object({
+  formatIdentifier: z.enum(TS11_FORMAT_VALUES),
+  /** Absolute schema URI; may carry a W3C SRI `#integrity` fragment. */
+  uri: z.string().min(1),
+})
+
+export const catalogTrustAuthoritySchema = z.object({
+  frameworkType: z.enum(TS11_FRAMEWORK_TYPE_VALUES),
+  value: z.string().min(1),
+  /** Present only for `etsi_tl`; the normative JSON Schema member is `isLOTE`. */
+  isLOTE: z.boolean().optional(),
+})
+
+export const catalogSchemaMetaSchema = z.object({
+  id: z.string().uuid(),
+  version: z.string().min(1),
+  /** Human-readable rulebook URI; may carry a W3C SRI `#integrity` fragment. */
+  rulebookURI: z.string().min(1),
+  /** Omitted when the published attestation declares no trust authority. */
+  trustedAuthorities: z.array(catalogTrustAuthoritySchema).optional(),
+  attestationLoS: z.enum(TS11_ATTESTATION_LOS_VALUES),
+  bindingType: z.enum(TS11_BINDING_TYPE_VALUES),
+  supportedFormats: z.array(z.enum(TS11_FORMAT_VALUES)).min(1),
+  schemaURIs: z.array(catalogSchemaReferenceSchema).min(1),
+})
+
+/** One decoded `SchemaMeta` example shown in the generated OpenAPI document. */
+const CATALOG_PAYLOAD_EXAMPLE_META = {
+  id: '0f8fad5b-d9cb-469f-a165-70867728950e',
+  version: '1.0.0',
+  rulebookURI: 'https://issuer.example.org/rulebooks/pid',
+  trustedAuthorities: [
+    {
+      frameworkType: 'etsi_tl',
+      value: 'https://lists.example.org/tl.xml',
+      isLOTE: false,
+    },
+  ],
+  attestationLoS: 'iso_18045_high',
+  bindingType: 'key',
+  supportedFormats: ['dc+sd-jwt'],
+  schemaURIs: [
+    {
+      formatIdentifier: 'dc+sd-jwt',
+      uri: 'https://issuer.example.org/schemas/pid.json#integrity=sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=',
+    },
+  ],
+} as const
+
+/**
+ * Decoded payload of the signed list response. The HTTP body is the compact
+ * JWT; this object is what a client sees after verifying it with the keys at
+ * the `x-jku-url` header.
+ */
+export const catalogSignedListPayloadSchema = z
+  .object({
+    iss: z.string().min(1),
+    iat: z.number().int().nonnegative(),
+    data: z.object({
+      total: z.number().int().nonnegative(),
+      limit: z.number().int().positive(),
+      offset: z.number().int().nonnegative(),
+      data: z.array(catalogSchemaMetaSchema),
+    }),
+  })
+  .meta({
+    examples: [
+      {
+        iss: 'https://attestbook.example',
+        iat: 1767225600,
+        data: {
+          total: 1,
+          limit: 20,
+          offset: 0,
+          data: [CATALOG_PAYLOAD_EXAMPLE_META],
+        },
+      },
+    ],
+  })
+
+/** Decoded payload of the signed detail response. */
+export const catalogSignedDetailPayloadSchema = z
+  .object({
+    iss: z.string().min(1),
+    iat: z.number().int().nonnegative(),
+    data: catalogSchemaMetaSchema,
+  })
+  .meta({
+    examples: [
+      {
+        iss: 'https://attestbook.example',
+        iat: 1767225600,
+        data: CATALOG_PAYLOAD_EXAMPLE_META,
+      },
+    ],
+  })
+
+/**
+ * The TS11 catalogue success body: a compact JWS (RFC 7515) in JWT
+ * serialization, served as `application/jwt`. It is not a JSON envelope.
+ */
+export const catalogJwtSchema = z
+  .string()
+  .min(1)
+  .describe(
+    'Compact JWS (RFC 7515) in JWT serialization. Verify it with the key selected by the protected header `kid` from the JWKS at the response `x-jku-url`; the verified payload conforms to the documented decoded-payload component.',
+  )
+
 export const errorEnvelopeSchema = z.object({
   error: z.object({
     code: z.enum([
@@ -632,6 +789,11 @@ export const draftSchemaReferenceSchema = z.object({
 
 /** An attestation type as edited in a draft document. */
 export const draftAttestationSchema = z.object({
+  /**
+   * Stable server-assigned identity of the attestation type (#168). A client
+   * that round-trips it preserves the public schema UUID across a rename.
+   */
+  id: z.string(),
   name: z.string(),
   attestationLoS: z.string(),
   bindingType: z.string(),
@@ -664,6 +826,7 @@ const draftSchemaReferenceInputSchema = z.object({
 })
 
 const draftAttestationInputSchema = z.object({
+  id: z.string().optional(),
   name: z.string(),
   attestationLoS: z.string(),
   bindingType: z.string(),
@@ -1702,6 +1865,12 @@ export const OPENAPI_COMPONENTS = {
   ErrorEnvelope: errorEnvelopeSchema,
   HealthResponse: healthResponseSchema,
   CatalogJwksResponse: catalogJwksResponseSchema,
+  CatalogJwt: catalogJwtSchema,
+  CatalogSchemaMeta: catalogSchemaMetaSchema,
+  CatalogSchemaReference: catalogSchemaReferenceSchema,
+  CatalogTrustAuthority: catalogTrustAuthoritySchema,
+  CatalogSignedSchemaListPayload: catalogSignedListPayloadSchema,
+  CatalogSignedSchemaDetailPayload: catalogSignedDetailPayloadSchema,
   AdminLoginRequest: adminLoginRequestSchema,
   AdminSession: adminSessionSchema,
   AdminSessionResponse: adminSessionResponseSchema,
@@ -1724,6 +1893,8 @@ export const OPENAPI_COMPONENTS = {
   SchemaReferenceListResponse: schemaReferenceListResponseSchema,
   HostedSchemaReference: hostedSchemaReferenceSchema,
   TrustAuthority: TRUST_AUTHORITY_SCHEMA,
+  TrustListSuggestion: trustListSuggestionSchema,
+  TrustListSuggestionListResponse: trustListSuggestionListResponseSchema,
   RulebookVersion: rulebookVersionSchema,
   RulebookVersionResponse: rulebookVersionResponseSchema,
   RulebookVersionListResponse: rulebookVersionListResponseSchema,
@@ -1825,6 +1996,10 @@ export type RulebookResource = z.infer<typeof rulebookSchema>
 export type AttestationResource = z.infer<typeof attestationSchema>
 export type AttestationDetailResource = z.infer<typeof attestationDetailSchema>
 export type TrustAuthorityResource = z.infer<typeof TRUST_AUTHORITY_SCHEMA>
+export type TrustListSuggestionResource = z.infer<typeof trustListSuggestionSchema>
+export type TrustListSuggestionListResponseResource = z.infer<
+  typeof trustListSuggestionListResponseSchema
+>
 export type SchemaReferenceResource = z.infer<typeof schemaReferenceSchema>
 export type HostedSchemaReferenceResource = z.infer<typeof hostedSchemaReferenceSchema>
 export type RulebookVersionResource = z.infer<typeof rulebookVersionSchema>

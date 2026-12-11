@@ -430,6 +430,16 @@ export interface DraftSchemaReferenceInput {
 
 /** An attestation type supplied when replacing a draft working copy (#40). */
 export interface DraftAttestationInput {
+  /**
+   * Stable identity of an existing attestation type in this rulebook (#168).
+   *
+   * A client that round-trips the `id` returned by the draft read preserves the
+   * attestation identity across a rename. Omitting it falls back to matching by
+   * name; a new attestation type must omit it and receives a server-assigned
+   * id. The id can only name an attestation that already belongs to the
+   * rulebook, so a caller cannot choose or forge a public schema identity.
+   */
+  readonly id?: string
   readonly name: string
   readonly attestationLoS: string
   readonly bindingType: string

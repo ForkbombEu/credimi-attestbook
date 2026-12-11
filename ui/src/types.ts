@@ -290,11 +290,13 @@ export interface DraftTrustAuthority {
 }
 
 export interface DraftAttestation {
+  /** Stable server-assigned identity, round-tripped to preserve it on rename. */
+  readonly id: string
   readonly name: string
   readonly attestationLoS: string
   readonly bindingType: string
   readonly supportedFormats: readonly string[]
-  /** Trust-authority declarations preserved verbatim by the JSON editor. */
+  /** Trust-authority declarations edited by the dedicated controls (#164). */
   readonly trustedAuthorities?: readonly DraftTrustAuthority[]
   readonly schemaReferences: readonly DraftSchemaReference[]
 }
@@ -326,6 +328,7 @@ export interface DraftSchemaReferenceInput {
 }
 
 export interface DraftAttestationInput {
+  readonly id?: string
   readonly name: string
   readonly attestationLoS: string
   readonly bindingType: string

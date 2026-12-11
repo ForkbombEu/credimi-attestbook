@@ -10,6 +10,7 @@ import { applyMigrations } from './db/migrations'
 import { IssuerFixtureGenerator } from './fixtures'
 import { Registry } from './registry'
 import { SubscriptionService, WebhookOutboxDispatcher } from './subscriptions'
+import { PublisherCatalogSource, TrustListSuggestionService } from './suggestions'
 import { CredentialValidator, RulebookSnapshotCache } from './validation'
 
 /** Vite writes the built web UI here; `bun run build` produces it. */
@@ -46,6 +47,23 @@ const schemaSandbox = {
   tempDir: config.schemaSandboxTempDir,
 }
 const registry = new Registry({ database, schemaSandboxLimits: schemaSandbox })
+// A snapshot published before #168 has no frozen schema identity. Backfill the
+// durable conservative mapping once, before the public catalogue can read it;
+// a renamed or removed legacy type stays unmapped and is omitted with a
+// diagnostic instead of being given a guessed identity.
+try {
+  const legacy = registry.backfillLegacySchemaIdentities()
+  if (legacy.unmapped > 0) {
+    console.warn(
+      `TS11 catalogue: ${String(legacy.unmapped)} legacy published attestation type(s) have no unambiguous schema identity and are omitted`,
+    )
+  }
+} catch (error) {
+  console.error(
+    'TS11 catalogue: the legacy schema identity backfill failed; ambiguous entries stay omitted',
+    error instanceof Error ? error.message : error,
+  )
+}
 // Anonymous webhook subscriptions stay inert until the subscriber explicitly
 // verifies its callback. Production keeps the test-only loopback HTTP opt-in
 // off, so only public HTTPS callback URLs are accepted and contacted; the local
@@ -74,6 +92,22 @@ const subscriptions = new SubscriptionService({
   allowLoopbackHttp: config.subscriptionsAllowLoopbackHttp,
   webhookSigningKey: config.subscriptionWebhookSigningKey,
 })
+// Trusted List and LoTE suggestions always serve local references. The
+// Credimi Publisher catalog is an optional, operator-configured test source; a
+// missing origin keeps the endpoint local-only instead of failing startup.
+const trustListPublisher =
+  config.trustListPublisherOrigin === null
+    ? undefined
+    : new PublisherCatalogSource({ origin: config.trustListPublisherOrigin })
+const trustListSuggestions = new TrustListSuggestionService({
+  registry,
+  ...(trustListPublisher === undefined ? {} : { publisher: trustListPublisher }),
+})
+if (config.trustListPublisherOrigin === null) {
+  console.warn(
+    'TRUST_LIST_PUBLISHER_ORIGIN is not set: Trusted List and LoTE suggestions use local AttestBook references only',
+  )
+}
 // Administrator login is optional: a missing or invalid group leaves it
 // unavailable without stopping the public API or provider bearer writes.
 const adminLoginConfig = loadAdminLoginConfig()
@@ -124,6 +158,7 @@ const app = createApp({
   webhookOutbox,
   adminAuth,
   catalogSigning,
+  trustListSuggestions,
   publicBaseUrl: config.publicBaseUrl,
   ...(existsSync(UI_DIST_PATH) ? { uiRoot: UI_DIST_PATH } : {}),
 })

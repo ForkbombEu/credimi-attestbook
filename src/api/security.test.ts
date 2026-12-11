@@ -80,11 +80,13 @@ function concretePath(
   route: ApiRouteSpec,
   rulebookId: string,
   schemaDocumentId = 'missing-schema-document',
+  catalogueSchemaId = '00000000-0000-4000-8000-000000000000',
 ): string {
   const path = route.path
     .replace(':rulebookId', rulebookId)
     .replace(':version', '1.0')
     .replace(':documentId', schemaDocumentId)
+    .replace(':schemaId', catalogueSchemaId)
     // The capture explorer is seeded from the deterministic mock source, so a
     // known capture id is the public read path.
     .replace(':captureId', 'mock-capture-capture-issuer-1')
@@ -123,7 +125,7 @@ function auditCount(registryFixture: RegistryFixture): number {
 }
 
 describe('write operation security surface', () => {
-  test('the protected operation set is exactly the write and outbound-fetch surface', () => {
+  test('the protected operation set is exactly the write, outbound-fetch and editor-suggestion surface', () => {
     const protectedOperations = API_ROUTES.filter((route) => route.security)
       .map((route) => route.operationId)
       .sort()
@@ -137,6 +139,7 @@ describe('write operation security surface', () => {
       'refreshRulebookVersion',
       'registerSchemaDocument',
       'replaceRulebookDraft',
+      'suggestTrustLists',
       'validateCapture',
     ])
 
@@ -320,6 +323,12 @@ describe('public read behavior is preserved', () => {
       catalogSigning: await createCatalogSigning(catalogConfig),
     })
 
+    // The catalogue detail read resolves only a published schema UUID, so use
+    // the seeded rulebook's frozen attestation identity.
+    const catalogueSchemaId = registry.listAttestations(seeded.rulebookId)[0]?.id
+    if (catalogueSchemaId === undefined) {
+      throw new Error('expected the seeded rulebook attestation type')
+    }
     for (const route of API_ROUTES.filter(
       (candidate) =>
         candidate.method === 'get' &&
@@ -327,7 +336,9 @@ describe('public read behavior is preserved', () => {
         !candidate.sessionAuth &&
         !candidate.subscriptionAuth,
     )) {
-      const response = await app.request(concretePath(route, seeded.rulebookId, hosted.id))
+      const response = await app.request(
+        concretePath(route, seeded.rulebookId, hosted.id, catalogueSchemaId),
+      )
       expect(response.status, `${route.operationId} must be publicly readable`).toBe(200)
     }
 

@@ -104,7 +104,7 @@ The matrix compares three revisions: **ETSI EN 319 482-3 draft v0.0.7 (2026-11)*
 | 13 | `additionalProperties: false` everywhere | Preserves unknown members | OWF parse preserves unknown members; the strict validation variant rejects them; the default path does not enforce Annex E strictness | PARTIAL — strictness is available, not the default | `rejects OWF-only members that the draft ETSI schema forbids` |
 | 14 | No top-level `supportedFormats` | Required top-level `supportedFormats` | OWF form derives formats from `schemaURIs`; TS11 form keeps `supportedFormats` | PARTIAL — TS11 documents are ETSI-invalid | `rejects TS11 v1.0.1-shaped metadata under the draft ETSI schema` |
 | 15 | No `issuanceProfile` | No `issuanceProfile` | OWF form has an optional `issuanceProfile`; the adapter accepts it, Annex E rejects it | PARTIAL — OWF-only extension | `rejects OWF-only members that the draft ETSI schema forbids` |
-| 16 | No scheme-catalogue API specified; only publication/technical-specification duties (SCH-CM-5.1-05..12) | TS11 §5: `GET/PUT/DELETE /schemas`, filters, pagination, JWS-signed responses | AttestBook exposes its own product REST API, not a TS11 catalogue API and not an ETSI catalogue API | NOT_TESTED / UNSPECIFIED — no API migration can be claimed | [`docs/api.md`](api.md); `src/api/openapi.test.ts` |
+| 16 | No scheme-catalogue API specified; only publication/technical-specification duties (SCH-CM-5.1-05..12) | TS11 §5: `GET/PUT/DELETE /schemas`, filters, pagination, JWS-signed responses | AttestBook exposes its own product REST API; the TS11 catalogue list/detail reads are implemented, while catalogue writes, management and Commission registration are not, and no ETSI catalogue API is implemented | NOT_TESTED / UNSPECIFIED — no API migration can be claimed | [`docs/api.md`](api.md); `src/api/catalog-schemas.test.ts`; `src/api/openapi.test.ts` |
 | 17 | Catalogue policy names the `SchemaMeta` JWT signer (SCH-AD-6.4-02) | Not specified by TS11 | Signing is caller-provided; AttestBook validates the JOSE policy but does not decide the signer or validate trust | NOT_TESTED | [`docs/standards-adapter.md`](standards-adapter.md) §6–§7 |
 | 18 | Version/governance requirements (SCH-AD-5.3, CIR (EU) 2025/1569 Art. 8) | TS11 §4.5 SemVer and lifecycle | Registry pins a per-version `specVersion`, digest and immutable snapshot; no ETSI `specVersion` value or migration exists | PARTIAL / NOT_TESTED — persistence exists, ETSI metadata does not | `src/registry/versions.test.ts`; `src/conformance/result.test.ts` |
 
@@ -162,8 +162,9 @@ catalogue maintainer to publish a secure, public, machine-readable and human-rea
 catalogue (SCH-CM-5.1-05..12) and leaves the protocol unspecified at this revision. Two
 consequences:
 
-- AttestBook's product API is not a TS11 catalogue API and is not an ETSI catalogue API;
-  no endpoint change is made or claimed here.
+- AttestBook's product API implements the TS11 catalogue read routes but not the catalogue's
+  write/management API, and is not an ETSI catalogue API; no ETSI endpoint change is made or
+  claimed here.
 - TS11 §5 remains the only concrete catalogue interface available to this project. If a
   later ETSI revision specifies an API, the version-aware adapter and the stored
   `specVersion` are the intended migration points.

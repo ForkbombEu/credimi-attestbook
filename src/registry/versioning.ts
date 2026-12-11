@@ -30,6 +30,17 @@ export interface RulebookVersionSchemaReference {
 /** An attestation type as carried by a version snapshot; no internal metadata. */
 export interface RulebookVersionAttestation {
   readonly name: string
+  /**
+   * Stable, server-assigned schema UUID for this attestation type (#168).
+   *
+   * New snapshots always freeze it, so a published type keeps the same public
+   * TS11 `SchemaMeta.id` across a rulebook rename, a later publication of the
+   * same type and a process restart. The member is optional only because a
+   * snapshot published before this feature has no identity; such a legacy
+   * snapshot is resolved through the durable mapping in
+   * `legacy_schema_identities` instead of rewriting its bytes.
+   */
+  readonly schemaId?: string
   readonly attestationLoS: string
   readonly bindingType: string
   readonly supportedFormats: readonly string[]
@@ -119,6 +130,9 @@ export function buildRulebookVersionDocument(
     // Fixed key order: the snapshot bytes must be stable for the same content.
     attestations: attestations.map((attestation) => ({
       name: attestation.name,
+      // Identity is frozen next to the content so a later rename, edit, draft
+      // or publication cannot change the public schema UUID.
+      schemaId: attestation.id,
       attestationLoS: attestation.attestationLoS,
       bindingType: attestation.bindingType,
       supportedFormats: [...attestation.supportedFormats],
@@ -161,8 +175,12 @@ export function parseRulebookVersionDocument(bytes: Uint8Array): RulebookVersion
   if (!isAttestationArray(attestations)) {
     throw new Error('a stored rulebook version snapshot has no attestations array')
   }
-  // A pre-#163 snapshot has no `trustedAuthorities` member. The read model
-  // presents it as an empty collection without rewriting the stored bytes.
+  // A pre-#163 snapshot has no `trustedAuthorities` member and a pre-#168
+  // snapshot has no `schemaId`. The read model presents the former as an empty
+  // collection and leaves the latter absent for the durable legacy mapping,
+  // without rewriting the stored bytes. The schema UUID is validated by the
+  // TS11 projection, which omits an invalid entry instead of making the whole
+  // frozen snapshot unreadable.
   return {
     ...document,
     attestations: attestations.map((attestation) => {

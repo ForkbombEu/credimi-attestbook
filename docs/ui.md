@@ -37,8 +37,8 @@ The API-reference slice of
 [issue #126](https://github.com/ForkbombEu/credimi-attestbook/issues/126) adds a public
 `/docs` page. It is a separate Vite entry document, not a route in the catalog SPA router: it
 renders Scalar from assets bundled with the application and reads the generated same-origin
-`/openapi.json`, so it needs no session and no third-party CDN. It documents the product API
-only, not the TS11 catalogue API.
+`/openapi.json`, so it needs no session and no third-party CDN. It documents the product API,
+including the implemented TS11 catalogue list/detail reads and their filters.
 
 The product-guide slice of
 [issue #130](https://github.com/ForkbombEu/credimi-attestbook/issues/130) adds a public,
@@ -123,6 +123,9 @@ Implemented by these slices:
     the values are declarations and are never fetched, approved or validated as issuer trust.
     Schema references keep the same hosted/external download behaviour, and the panel shows
     the version label and pinned content digest;
+  - a `?version=<label>` query (the public TS11 catalogue's version-bound rulebook link)
+    opens that exact frozen version's references panel automatically; an unknown label
+    leaves the ordinary version history unchanged;
 - loading, error (with retry), empty and not-found states, including section-level
   degradation when a related read fails;
 - accessible markup (landmarks, table semantics, labelled controls, live status,
@@ -993,15 +996,15 @@ viewport, and only the repository link differs.
 The trust-authority editor slice (issue #164) has before/after captures at 1280×1000 and
 390×844 in the same light theme, taken from the seeded end-to-end server with the same
 `Payment Account Rulebook` draft, the same four seeded trust-authority declarations, the same
-signed-in `Example Issuer` administrator and the same viewport. The baseline is `c3eeefe`
-(`main` after the typed draft/version contract, before this slice), which loads and preserves
-the declarations but renders no editor controls or frozen display; the after images are from
-this PR's head. The version pair uses the same published `PID Rulebook` version `1.0` and the
-same **Inspect references** action; only the trust-authority section and the frozen
-declarations differ. The after-only form states show the LoTE list kind and the two
-non-ETSI authority models.
+signed-in `Example Issuer` administrator and the same viewport. The baseline is `1832b07`
+(`main` at this slice's merge base, after the typed contract and the suggestion/catalogue
+slices), which loads and preserves the declarations but renders no editor controls or frozen
+display; the after images are from this PR's head. The version pair uses the same published
+`PID Rulebook` version `1.0` and the same **Inspect references** action; only the
+trust-authority section and the frozen declarations differ. The after-only form states show
+the LoTE list kind and the two non-ETSI authority models.
 
-| View | Before (`c3eeefe`) | After (this slice) |
+| View | Before (`1832b07`) | After (this slice) |
 | --- | --- | --- |
 | Draft editor: trust-authority rows | [`editor-before.png`](ui/trust-authorities/editor-before.png) | [`editor-after.png`](ui/trust-authorities/editor-after.png) |
 | Version history: frozen trust authorities | [`version-before.png`](ui/trust-authorities/version-before.png) | [`version-after.png`](ui/trust-authorities/version-after.png) |
@@ -1443,3 +1446,21 @@ The catalog and detail slices' captures remain in the same directory
   requires rebuilding the UI. The guide cards and article sidebar both derive from that
   registry, but the standalone `/docs` header is part of its own Vite entry, so a future
   top-level navigation change must update it there as well as in the shared `SiteHeader`.
+
+### Version-bound rulebook view evidence (#168)
+
+The public TS11 catalogue links the human-readable rulebook view of the exact frozen
+version it projected (`/rulebooks/{id}?version={label}`). The detail page opens that
+version's frozen schema references when the query is present. The captures below use the
+seeded end-to-end server and the same PID Rulebook fixture (versions `1.0` published and
+`1.1` draft) at 1280×1200, light theme. The baseline is `origin/main` before this change,
+which ignores the `version` query; the after capture is this change:
+
+| Scenario | Before | After |
+| --- | --- | --- |
+| `/rulebooks/{id}?version=1.0` | `schema-catalog/rulebook-version-before.png` | `schema-catalog/rulebook-version-after.png` |
+
+In the baseline the page shows the version history with every references panel closed. In
+the changed revision the exact `1.0` panel opens automatically and its button reads
+**Hide references**. An unknown `version` label leaves the ordinary version history
+unchanged.

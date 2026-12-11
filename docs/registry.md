@@ -248,6 +248,7 @@ added by `0006_credential_schema_documents`:
 | `attestations` | Attestation types owned by a rulebook | unique `(rulebook_id, name)`; formats stored as JSON array |
 | `schema_refs` | Format identifier, URI and SRI value | one format per attestation type (and separately one per rulebook-level scope); an optional attestation must belong to the same rulebook |
 | `audit_log` | Privileged mutation and publication trail | actor, action, entity and timestamp |
+| `legacy_schema_identities` | Durable schema UUID for pre-#168 published attestation types (#168) | PK `(rulebook_version_id, attestation_name)`; version foreign key with cascade; insert-once trigger and an `UPDATE` rejection; the catalogue never derives identity from the working copy |
 | `schema_migrations` | Applied migration bookkeeping | version, checksum and application timestamp |
 
 The version and schema document tables are immutable where it matters: `artifacts` rejects
@@ -270,6 +271,12 @@ triggers; it does not alter `artifacts`, `rulebook_versions`, `schema_refs` or a
 row, so it applies to a populated pre-feature database without rewriting snapshots or
 external references.
 
+Migration `0013_legacy_schema_identities` only adds the append-only legacy mapping table and
+its triggers. It does not alter an artifact, a snapshot byte or a version row. New snapshots
+carry `attestations[].schemaId`; an older snapshot keeps its exact bytes and is mapped on the
+first backfill when the match is unambiguous (§6.10). A draft version frozen before the change
+must be refreshed before it can be published (§6.10 upgrade note).
+
 ## 3. Stable identifiers
 
 All AttestBook identifiers are **server-generated, opaque and stable for the lifetime of the
@@ -282,7 +289,7 @@ resource**:
 | Rulebook version | `(rulebook_id, version)` | The version label is unique per rulebook; `rulebook_versions.id` is an internal opaque UUID and content changes create a new digest or a new version, never a new identity |
 | Artifact | `artifacts.digest` | The SHA-256 of the exact bytes; content-addressed, so the identity *is* the content |
 | Credential schema document | `credential_schema_documents.id` | Stable opaque document id for a provider's association; content changes create new bytes and a new document, never a new identity for the old one |
-| Attestation type | `attestations.id` | Stable within its rulebook; name changes do not create a new identity |
+| Attestation type | `attestations.id` | Stable within its rulebook; name changes do not create a new identity. It is also the public TS11 `SchemaMeta.id`, frozen into new snapshots as `schemaId` (#168) |
 | Schema reference | `schema_refs.id` | Stable within its rulebook; URI/integrity updates do not create a new identity |
 | Import identity | `rulebooks.import_key` | Deterministic, not opaque: SHA-256 of the source and entry identity; unique per provider; never changes after creation and is never a public resource id |
 | Write token | `auth_tokens.id` | Stable public token handle; the raw bearer secret is separate and shown only once |
@@ -316,6 +323,8 @@ stores three classes of data separately:
 | `attestationLoS`, `bindingType`, `supportedFormats[]` | TS11/ETSI values (extensible data, D-5) | typed columns + JSON array | Yes, only through the standards adapter |
 | `schema_refs.format_identifier`, `uri`, `integrity` | TS11 `Schema` values / W3C SRI | typed columns | Yes, only through the standards adapter |
 | `attestations.trusted_authorities_json` | TS11 `TrustAuthority` declarations (authored product data) | ordered JSON array on the attestation row | Yes, only through the standards adapter |
+| `attestations.id` (frozen as `attestations[].schemaId`) | Stable public schema identity (TS11 `SchemaMeta.id`) | generated UUID on the attestation row, copied into the snapshot | Yes: the catalogue projection uses it as the `SchemaMeta.id` |
+| `legacy_schema_identities` | Durable legacy identity mapping | append-only table | Yes, only through the catalogue projection |
 | `applicableSpec` (e.g. `ts11@1.0.1`) | AttestBook profile baseline | column | No: it identifies which profile a version is written against |
 | `sourceUrl`, `provenance_json` (rulebook and version) | AttestBook provenance | column / JSON | No |
 | `rulebooks.import_key`, provenance `contentFingerprint` | Import identity and change detection | column / JSON | No: import-internal product metadata |
@@ -766,6 +775,76 @@ Tests: `src/registry/trust-authorities.test.ts`, `src/api/trust-authorities.test
 `ui/src/trust-authority.test.ts`, `ui/src/RulebookDraftEditorPage.test.tsx`,
 `ui/src/RulebookDetailPage.test.tsx`, and the migration test in
 `src/db/migrations.test.ts`.
+
+### 6.10 Published TS11 SchemaMeta projection
+
+Issue #168 adds `src/catalog/projection.ts`, the read model behind the public TS11
+attestation-schema catalogue. It produces one complete EC TS11 v1.0.1 `SchemaMeta` entry for
+each eligible attestation type in each **currently published** rulebook version. The public
+HTTP list/detail routes from #170 consume this projection and expose the signed
+`application/jwt` responses documented in [`docs/api.md`](api.md) §3.18.
+
+**Publication eligibility.** The projection reads only `rulebook_versions` rows in `published`
+state. A superseded (`historical`) version is not eligible, and neither is a draft, a draft
+working copy, or a rulebook whose newest publication is still superseded. A rulebook with a
+published version and a newer working draft therefore keeps serving its published snapshot;
+the draft's attestation types never enter the catalogue. A snapshot authored against a profile
+other than `ts11@1.0.1` is reported and omitted rather than projected against the wrong
+baseline. Each eligible entry is built with the same TS11 codec used by authoring validation
+(`serializeTs11SchemaMeta`), so an incomplete attestation (missing formats, schema URIs,
+invalid authority, invalid ID) is left out and reported instead of being advertised.
+
+**Identity.** Every published attestation type has one stable, server-assigned schema UUID:
+the attestation type's registry `id`. New version snapshots freeze it as
+`attestations[].schemaId`, so a later rename, field edit, working draft, publication of the
+same type or process restart cannot change the public `SchemaMeta.id`. Different attestation
+types have different registry UUIDs, and no name, array position or placeholder is used as
+public identity. The draft read exposes the same value as `attestations[].id`; a client that
+round-trips it preserves the identity across a rename in a full draft replacement. A snapshot
+published before #168 has no frozen identity. `migrations/0013_legacy_schema_identities.sql`
+adds an append-only mapping from `(rulebook_version_id, attestation_name)` to a schema UUID.
+`Registry.backfillLegacySchemaIdentities()` runs at server start and maps a legacy type only
+when exactly one attestation type with the same name still exists in the rulebook's working
+copy. A renamed, removed or otherwise ambiguous legacy type stays unmapped and is left out
+with a diagnostic; it is never given a guessed UUID. The public catalogue reads the durable
+mapping only and never the mutable working copy.
+
+**Upgrade note.** A draft version frozen before this change has no `schemaId` in its stored
+snapshot bytes. Because a new snapshot always freezes the identity, such a draft no longer
+matches the current working-copy bytes and publishing it fails the existing stale-snapshot
+check until the provider refreshes it. `Refresh` re-freezes the same version label with the
+identity; published and historical artifacts are never rewritten.
+
+**Rulebook link.** `SchemaMeta.rulebookURI` is the frozen snapshot's `sourceUrl` when that is
+a valid absolute `http(s)` URI. Otherwise it is AttestBook's own human-readable rulebook view
+for that exact frozen version, composed from `PUBLIC_BASE_URL` as
+`/rulebooks/{rulebookId}?version={version}`. The origin never comes from a request header.
+When neither a source URL nor a configured public origin exists, no usable URI can be
+advertised, so the entry is omitted with a diagnostic. The hosted view URL identifies the
+version but is not a content integrity pin.
+
+**Schema metadata versus schema documents.** A catalogue entry describes an attestation type:
+its version, rulebook, trust declarations, assurance level, binding type and format-specific
+schema references. It is not the credential schema bytes. A `schemaURIs[].uri` is carried
+exactly as frozen, including its W3C SRI `#integrity=` pin; a hosted AttestBook document keeps
+its existing canonical `/api/v1/schema-documents/{id}/content` URL and the bytes stay at that
+permanent location. Rulebook-level schema references are product data outside the TS11
+`SchemaMeta` shape and are not projected. The catalogue performs no network request for a
+rulebook, schema URI or trust authority.
+
+**Diagnostics.** `SchemaCatalogProjection.list()` returns the entries plus bounded
+`issues` (stable code, rulebook, version, attestation name, optional path). The existing
+publication-readiness surface adds a `schema_meta_projection` check that projects the
+candidate snapshot and warns with the concrete reasons when an attestation would be omitted;
+it never blocks publication on a catalogue-only limitation. The public HTTP projection can
+therefore stay incomplete-by-exclusion rather than advertising a placeholder.
+
+Tests: `src/catalog/projection.test.ts` (multi-attestation rulebooks, hosted and external
+references with integrity, all trust-authority models, draft exclusion, version rollover,
+restart stability, legacy mapping and ambiguity, missing public origin, unsupported profile,
+detail lookup and incomplete entries), `src/registry/versions.test.ts` (frozen `schemaId`),
+`src/registry/draft-content.test.ts` (rename identity round-trip) and
+`src/lifecycle/readiness.test.ts` (projection diagnostic).
 
 ## 7. Validation and failure model
 

@@ -31,6 +31,8 @@ const DEFAULTS = {
   validationCacheMaxMb: DEFAULT_VALIDATION_CACHE_MAX_MB,
   subscriptionsAllowLoopbackHttp: false,
   subscriptionWebhookSigningKey: null,
+  trustListPublisherOrigin: null,
+  trustListPublisherAllowLoopbackHttp: false,
 }
 
 describe('loadConfig', () => {
@@ -66,6 +68,8 @@ describe('loadConfig', () => {
       validationCacheMaxMb: 4,
       subscriptionsAllowLoopbackHttp: false,
       subscriptionWebhookSigningKey: null,
+      trustListPublisherOrigin: null,
+      trustListPublisherAllowLoopbackHttp: false,
     })
   })
 
@@ -82,6 +86,53 @@ describe('loadConfig', () => {
     }
     expect(() => loadConfig({ SUBSCRIPTIONS_ALLOW_LOOPBACK_HTTP: 'yes' })).toThrow(
       'invalid SUBSCRIPTIONS_ALLOW_LOOPBACK_HTTP',
+    )
+  })
+
+  test('reads the configured Publisher suggestion origin', () => {
+    expect(
+      loadConfig({ TRUST_LIST_PUBLISHER_ORIGIN: 'https://lote.credimi.io/' })
+        .trustListPublisherOrigin,
+    ).toBe('https://lote.credimi.io')
+    expect(loadConfig({ TRUST_LIST_PUBLISHER_ORIGIN: '  ' }).trustListPublisherOrigin).toBeNull()
+  })
+
+  test('allows a loopback plain-http Publisher origin only with the test opt-in', () => {
+    expect(
+      loadConfig({
+        TRUST_LIST_PUBLISHER_ORIGIN: 'http://127.0.0.1:3011',
+        TRUST_LIST_PUBLISHER_ALLOW_LOOPBACK_HTTP: '1',
+      }),
+    ).toMatchObject({
+      trustListPublisherOrigin: 'http://127.0.0.1:3011',
+      trustListPublisherAllowLoopbackHttp: true,
+    })
+    expect(() => loadConfig({ TRUST_LIST_PUBLISHER_ORIGIN: 'http://127.0.0.1:3011' })).toThrow(
+      'invalid TRUST_LIST_PUBLISHER_ORIGIN',
+    )
+  })
+
+  test.each([
+    'ftp://lote.credimi.io',
+    'lote.credimi.io',
+    'https://lote.credimi.io/api',
+    'https://user:secret@lote.credimi.io',
+    'https://lote.credimi.io?query=1',
+    'https://lote.credimi.io#fragment',
+    'http://lote.credimi.io',
+    'http://0.0.0.0:3011',
+  ])('rejects invalid TRUST_LIST_PUBLISHER_ORIGIN=%p', (value) => {
+    expect(() =>
+      loadConfig({
+        TRUST_LIST_PUBLISHER_ORIGIN: value,
+        TRUST_LIST_PUBLISHER_ALLOW_LOOPBACK_HTTP: '1',
+      }),
+    ).toThrow('invalid TRUST_LIST_PUBLISHER_ORIGIN')
+  })
+
+  test('rejects an invalid Publisher loopback opt-in flag', () => {
+    expect(() => loadConfig({ TRUST_LIST_PUBLISHER_ALLOW_LOOPBACK_HTTP: 'yes' })).toThrow(
+      'invalid TRUST_LIST_PUBLISHER_ALLOW_LOOPBACK_HTTP',
     )
   })
 

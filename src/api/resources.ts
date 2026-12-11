@@ -279,15 +279,12 @@ export function toDraftRulebookResource(
     applicableSpec: rulebook.applicableSpec,
     publicationStatus: rulebook.publicationStatus,
     attestations: attestations.map((attestation) => ({
+      id: attestation.id,
       name: attestation.name,
       attestationLoS: attestation.attestationLoS,
       bindingType: attestation.bindingType,
       supportedFormats: [...attestation.supportedFormats],
-      trustedAuthorities: attestation.trustedAuthorities.map((authority) =>
-        authority.frameworkType === 'etsi_tl'
-          ? { frameworkType: 'etsi_tl', value: authority.value, isLOTE: authority.isLOTE }
-          : { frameworkType: authority.frameworkType, value: authority.value },
-      ),
+      trustedAuthorities: attestation.trustedAuthorities.map(toTrustAuthorityResource),
       schemaReferences: (referencesByAttestation.get(attestation.id) ?? []).map((reference) =>
         toDraftSchemaReferenceResource(reference, hostedFor),
       ),

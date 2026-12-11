@@ -66,11 +66,16 @@ function comparableContent(document: RulebookVersionDocument): ComparableContent
     specVersion: document.specVersion,
     // A pre-#163 snapshot omits the member; the read model treats it as an
     // empty collection, so a comparison must not report a spurious change
-    // between an absent and an explicitly empty array.
-    attestations: document.attestations.map((attestation) => ({
-      ...attestation,
-      trustedAuthorities: attestation.trustedAuthorities ?? [],
-    })),
+    // between an absent and an explicitly empty array. The frozen schema id
+    // (#168) is identity rather than authored content, so it is excluded too.
+    attestations: document.attestations.map((attestation) => {
+      const { schemaId, ...content } = attestation
+      void schemaId
+      return {
+        ...content,
+        trustedAuthorities: attestation.trustedAuthorities ?? [],
+      }
+    }),
     schemaReferences: document.schemaReferences,
   }
 }

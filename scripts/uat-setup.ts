@@ -49,6 +49,37 @@ const UAT_WRITER_BEARER_TOKEN = 'att_uat_writer_disposable_test_token_only'
 const UAT_WRITER_TOKEN_LABEL = 'uat-writer-fixed-test-token'
 
 /**
+ * Disposable Trusted List and LoTE references seeded for the suggestion UAT
+ * (#165). They are test data only, never fetched by the application: the
+ * suggestion feature treats every stored authority as a reference.
+ */
+const UAT_PUBLIC_LIST_URL = 'https://uat.example.org/lists/eaa-trusted-list.xml'
+const UAT_PUBLIC_LOTE_URL = 'https://uat.example.org/lists/eaa-lote.jades'
+const UAT_HIDDEN_DRAFT_URL = 'https://uat.example.org/lists/eaa-hidden-draft.jades'
+
+/**
+ * Disposable fixtures for the TS11 catalogue read UAT (#170).
+ *
+ * The trusted-list rulebook above gains a hosted schema reference so it is a
+ * complete published `SchemaMeta`. A second published rulebook declares an
+ * OpenID Federation authority, so the two published types exercise different
+ * authority filters. The unpublished hidden draft also carries a complete
+ * attestation type and is therefore a meaningful draft-isolation control.
+ */
+const UAT_FEDERATION_ENTITY = 'https://federation.uat.example.org/entities/eaa-issuer'
+const UAT_CATALOGUE_MDL_SCHEMA_URI = 'https://issuer.uat.example.org/schemas/catalogue-mdl.json'
+const UAT_CATALOGUE_HIDDEN_DRAFT_SCHEMA_URI =
+  'https://issuer.uat.example.org/schemas/catalogue-hidden-draft.json'
+
+/**
+ * Disposable catalogue response-signing identity (#170). The key pair is
+ * generated for this sandbox only, written to the ignored `dist/uat/admin.env`
+ * with mode 0600 and published by the application's JWKS route. It is never a
+ * committed secret and never a production identity.
+ */
+const UAT_CATALOG_SIGNING_KID = 'uat-catalog-2026-01'
+
+/**
  * Disposable local origin used to build the permanent hosted-schema URL of the
  * seeded document (#98). It is a loopback origin, so the configuration allows
  * plain http for this sandbox only; production deployments configure their
@@ -132,6 +163,40 @@ try {
   })
   const hostedSchemaUri = credentialSchemaDocumentUrl(UAT_PUBLIC_BASE_URL, hostedSchema.id)
 
+  // Generate the disposable ES256 catalogue signing identity for this sandbox.
+  // Only the public components are ever served; the private JWK lives only in
+  // the ignored environment file sourced by `scripts/uat-start.sh`.
+  const catalogueSigningPair = await crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    true,
+    ['sign', 'verify'],
+  )
+  const catalogueSigningJwk = await crypto.subtle.exportKey(
+    'jwk',
+    catalogueSigningPair.privateKey,
+  )
+  if (
+    typeof catalogueSigningJwk.x !== 'string' ||
+    typeof catalogueSigningJwk.y !== 'string' ||
+    typeof catalogueSigningJwk.d !== 'string'
+  ) {
+    throw new Error('UAT setup could not export the disposable catalogue signing key')
+  }
+  const catalogueSigningJwks = JSON.stringify({
+    keys: [
+      {
+        kty: 'EC',
+        crv: 'P-256',
+        x: catalogueSigningJwk.x,
+        y: catalogueSigningJwk.y,
+        d: catalogueSigningJwk.d,
+        kid: UAT_CATALOG_SIGNING_KID,
+        alg: 'ES256',
+        use: 'sig',
+      },
+    ],
+  })
+
   // Seed a published rulebook version whose attestation references the hosted
   // schema, so the issuer-fixture UAT can request a fixture without supplying
   // `schemaDocuments`. The reference carries the sha256 SRI of the stored bytes.
@@ -199,6 +264,113 @@ try {
   })
   registry.publishRulebookVersion(writer.actor, preFeatureRulebook.id, '1.0')
 
+  // Seed the local side of the Trusted List and LoTE suggestion UAT (#165): a
+  // public published rulebook with both list kinds, owned by the administrator
+  // provider, and an unpublished draft owned by the independent writer provider.
+  // A session signed in as the administrator must never see the writer's draft.
+  const suggestionRulebook = registry.createRulebook(administrator.actor, {
+    name: 'UAT EAA Trust Rulebook',
+    description: 'Disposable published rulebook with Trusted List and LoTE references',
+    applicableSpec: 'ts11@1.0.1',
+    attestations: [
+      {
+        name: 'EAA',
+        attestationLoS: 'iso_18045_high',
+        bindingType: 'key',
+        supportedFormats: ['dc+sd-jwt'],
+        trustedAuthorities: [
+          { frameworkType: 'etsi_tl', value: UAT_PUBLIC_LIST_URL, isLOTE: false },
+          { frameworkType: 'etsi_tl', value: UAT_PUBLIC_LOTE_URL, isLOTE: true },
+        ],
+      },
+    ],
+  })
+  const suggestionAttestation = registry
+    .listAttestations(suggestionRulebook.id)
+    .find((candidate) => candidate.name === 'EAA')
+  if (suggestionAttestation === undefined) {
+    throw new Error('UAT setup failed to create the trust-list suggestion attestation type')
+  }
+  // A complete TS11 SchemaMeta needs at least one schema URI; the catalogue
+  // read UAT (#170) serves this rulebook through the signed list/detail reads.
+  registry.addSchemaReference(administrator.actor, suggestionRulebook.id, {
+    formatIdentifier: 'dc+sd-jwt',
+    uri: hostedSchemaUri,
+    integrity: sha256Sri(hostedSchema.contentDigest),
+    attestationId: suggestionAttestation.id,
+  })
+  const suggestionVersion = registry.createRulebookVersion(
+    administrator.actor,
+    suggestionRulebook.id,
+    { version: '1.0' },
+  )
+  registry.publishRulebookVersion(administrator.actor, suggestionRulebook.id, '1.0')
+
+  const hiddenDraftRulebook = registry.createRulebook(writer.actor, {
+    name: 'UAT EAA Hidden Draft',
+    description: 'Disposable unpublished draft that another provider must not see',
+    applicableSpec: 'ts11@1.0.1',
+    attestations: [
+      {
+        name: 'Hidden EAA Draft',
+        attestationLoS: 'iso_18045_high',
+        bindingType: 'key',
+        supportedFormats: ['dc+sd-jwt'],
+        trustedAuthorities: [
+          { frameworkType: 'etsi_tl', value: UAT_HIDDEN_DRAFT_URL, isLOTE: true },
+        ],
+      },
+    ],
+  })
+  const hiddenDraftAttestation = registry
+    .listAttestations(hiddenDraftRulebook.id)
+    .find((candidate) => candidate.name === 'Hidden EAA Draft')
+  if (hiddenDraftAttestation === undefined) {
+    throw new Error('UAT setup failed to create the hidden draft attestation type')
+  }
+  // The draft is a complete SchemaMeta candidate, so its absence from the
+  // signed list/detail reads proves the publication filter, not a missing URI.
+  registry.addSchemaReference(writer.actor, hiddenDraftRulebook.id, {
+    formatIdentifier: 'dc+sd-jwt',
+    uri: UAT_CATALOGUE_HIDDEN_DRAFT_SCHEMA_URI,
+    attestationId: hiddenDraftAttestation.id,
+  })
+
+  // A second published attestation type with a different authority framework,
+  // so the catalogue UAT can filter by authority and compare two records.
+  const catalogueFederationRulebook = registry.createRulebook(writer.actor, {
+    name: 'UAT Catalogue Federation Rulebook',
+    description: 'Disposable published rulebook with an OpenID Federation trust authority',
+    sourceUrl: 'https://issuer.uat.example.org/rulebooks/catalogue-federation',
+    applicableSpec: 'ts11@1.0.1',
+    attestations: [
+      {
+        name: 'Mobile Driving Licence',
+        attestationLoS: 'iso_18045_moderate',
+        bindingType: 'biometric',
+        supportedFormats: ['mso_mdoc'],
+        trustedAuthorities: [
+          { frameworkType: 'openid_federation', value: UAT_FEDERATION_ENTITY },
+        ],
+        schemaReferences: [
+          { formatIdentifier: 'mso_mdoc', uri: UAT_CATALOGUE_MDL_SCHEMA_URI },
+        ],
+      },
+    ],
+  })
+  const catalogueFederationAttestation = registry
+    .listAttestations(catalogueFederationRulebook.id)
+    .find((candidate) => candidate.name === 'Mobile Driving Licence')
+  if (catalogueFederationAttestation === undefined) {
+    throw new Error('UAT setup failed to create the catalogue federation attestation type')
+  }
+  const catalogueFederationVersion = registry.createRulebookVersion(
+    writer.actor,
+    catalogueFederationRulebook.id,
+    { version: '1.0' },
+  )
+  registry.publishRulebookVersion(writer.actor, catalogueFederationRulebook.id, '1.0')
+
   const passwordHash = await Bun.password.hash(UAT_ADMIN_PASSWORD, { algorithm: 'argon2id' })
   const environment: readonly (readonly [string, string])[] = [
     ['DATABASE_PATH', databasePath],
@@ -209,6 +381,7 @@ try {
     ['ADMIN_PASSWORD_HASH', passwordHash],
     ['ADMIN_PROVIDER_ID', administrator.provider.id],
     ['SUBSCRIPTION_WEBHOOK_SIGNING_KEY', UAT_WEBHOOK_SIGNING_KEY],
+    ['CATALOG_SIGNING_JWKS', catalogueSigningJwks],
   ]
 
   writeFileSync(
@@ -250,6 +423,58 @@ try {
           version: preFeatureVersion.version,
           attestationType: preFeatureAttestation.name,
           format: 'dc+sd-jwt',
+        },
+        trustListSuggestions: {
+          publishedRulebook: {
+            rulebookId: suggestionRulebook.id,
+            rulebookName: suggestionRulebook.name,
+            version: suggestionVersion.version,
+            attestationType: 'EAA',
+            trustedListUrl: UAT_PUBLIC_LIST_URL,
+            loteUrl: UAT_PUBLIC_LOTE_URL,
+          },
+          hiddenDraft: {
+            rulebookId: hiddenDraftRulebook.id,
+            providerId: writer.provider.id,
+            loteUrl: UAT_HIDDEN_DRAFT_URL,
+          },
+        },
+        catalogSchemas: {
+          jwksUrl: `${UAT_PUBLIC_BASE_URL}/api/v1/.well-known/jwks.json`,
+          issuer: UAT_PUBLIC_BASE_URL,
+          signingKeyId: UAT_CATALOG_SIGNING_KID,
+          published: {
+            etsiTl: {
+              rulebookId: suggestionRulebook.id,
+              rulebookName: suggestionRulebook.name,
+              version: suggestionVersion.version,
+              attestationType: 'EAA',
+              schemaId: suggestionAttestation.id,
+              trustedAuthoritiesFrameworkType: 'etsi_tl',
+              trustedAuthoritiesValue: UAT_PUBLIC_LIST_URL,
+              schemaUri: hostedSchemaUri,
+              schemaIntegrity: sha256Sri(hostedSchema.contentDigest),
+              supportedFormats: ['dc+sd-jwt'],
+            },
+            openidFederation: {
+              rulebookId: catalogueFederationRulebook.id,
+              rulebookName: catalogueFederationRulebook.name,
+              version: catalogueFederationVersion.version,
+              attestationType: 'Mobile Driving Licence',
+              schemaId: catalogueFederationAttestation.id,
+              trustedAuthoritiesFrameworkType: 'openid_federation',
+              trustedAuthoritiesValue: UAT_FEDERATION_ENTITY,
+              schemaUri: UAT_CATALOGUE_MDL_SCHEMA_URI,
+              supportedFormats: ['mso_mdoc'],
+            },
+          },
+          hiddenDraft: {
+            rulebookId: hiddenDraftRulebook.id,
+            providerId: writer.provider.id,
+            attestationType: 'Hidden EAA Draft',
+            schemaId: hiddenDraftAttestation.id,
+            schemaUri: UAT_CATALOGUE_HIDDEN_DRAFT_SCHEMA_URI,
+          },
         },
       },
       null,

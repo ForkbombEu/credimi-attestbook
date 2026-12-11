@@ -28,6 +28,25 @@ export function credentialSchemaDocumentUrl(publicBaseUrl: string, documentId: s
 }
 
 /**
+ * Canonical path of the human-readable AttestBook rulebook view for one exact
+ * frozen version (#168). The `version` query binds the link to the immutable
+ * snapshot the catalogue entry was projected from; it is not a content
+ * integrity pin. Percent-encoding keeps both values single path/query values.
+ */
+export function rulebookVersionViewPath(rulebookId: string, version: string): string {
+  return `/rulebooks/${encodeURIComponent(rulebookId)}?version=${encodeURIComponent(version)}`
+}
+
+/** Absolute URL of the version-bound human-readable rulebook view. */
+export function rulebookVersionViewUrl(
+  publicBaseUrl: string,
+  rulebookId: string,
+  version: string,
+): string {
+  return `${publicBaseUrl}${rulebookVersionViewPath(rulebookId, version)}`
+}
+
+/**
  * W3C Subresource Integrity value (`sha256-<base64>`) for a lowercase hex
  * SHA-256 digest. It pins the exact bytes the same way the `Content-Digest`
  * and `ETag` response headers do.

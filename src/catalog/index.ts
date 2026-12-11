@@ -31,3 +31,27 @@ export type {
   CreateCatalogSigningOptions,
   UnavailableCatalogSigning,
 } from './signing'
+
+export {
+  isSchemaId,
+  projectRulebookVersion,
+  SCHEMA_META_PROJECTION_FORMAT,
+  SchemaCatalogProjection,
+  type ProjectVersionInput,
+  type PublishedSchemaCatalog,
+  type PublishedSchemaCatalogOptions,
+  type PublishedSchemaMetaEntry,
+  type SchemaMetaProjectionIssue,
+} from './projection'
+
+// TS11 catalogue list/detail query parsing, filtering and pagination (#170).
+export {
+  DEFAULT_CATALOG_PAGE_LIMIT,
+  MAX_CATALOG_PAGE_LIMIT,
+  listCatalogPage,
+  parseCatalogListQuery,
+  parseCatalogSchemaId,
+  type CatalogSchemaPage,
+  type CatalogListQuery,
+  type CatalogQueryParameters,
+} from './query'

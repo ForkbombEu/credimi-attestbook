@@ -12,6 +12,37 @@
 # SUBSCRIPTION_WEBHOOK_SIGNING_KEY in dist/uat/admin.env, and registration
 # returns the derived per-subscription webhook secret exactly once.
 #
+# Trusted List and LoTE suggestions (#165): `start` also runs a disposable
+# Credimi Publisher fixture on http://127.0.0.1:3011 and sets
+# TRUST_LIST_PUBLISHER_ORIGIN and TRUST_LIST_PUBLISHER_ALLOW_LOOPBACK_HTTP for
+# it. It serves `uat_fixture_xml_tl`, `uat_fixture_json_lote` and
+# `uat_fixture_broken_tl` from a summary that reports zero versions, with the
+# real version in each detail. Take it offline and back online without process
+# control:
+#   curl --fail --request POST http://127.0.0.1:3011/__control/offline
+#   curl --fail --request POST http://127.0.0.1:3011/__control/online
+# Wait at least five seconds (short client cache) or restart before expecting
+# publisher.status=unavailable; local suggestions are returned either way.
+# uat:setup seeds a published `UAT EAA Trust Rulebook` (EAA list and LoTE
+# references) owned by the administrator provider and an unpublished
+# `UAT EAA Hidden Draft` owned by the writer provider. The suggestion endpoint
+# is GET http://127.0.0.1:3000/api/v1/editor/trust-list-suggestions?q=eaa and
+# accepts the administrator session cookie or the writer bearer token; see
+# README.md "Trusted List and LoTE suggestions" and docs/api.md §3.17.
+#
+# TS11 catalogue list/detail reads (#170): uat:setup generates a disposable
+# ES256 CATALOG_SIGNING_JWKS in dist/uat/admin.env, so
+# GET http://127.0.0.1:3000/api/v1/.well-known/jwks.json publishes the matching
+# public key. It also seeds two complete published SchemaMeta candidates with
+# different trust authorities: `UAT EAA Trust Rulebook` (EAA, `etsi_tl` with a
+# hosted schema URI) and `UAT Catalogue Federation Rulebook` (Mobile Driving
+# Licence, `openid_federation`, `mso_mdoc`). The unpublished `UAT EAA Hidden
+# Draft` is also a complete SchemaMeta candidate, so its absence proves draft
+# isolation. `GET /api/v1/schemas` and `GET /api/v1/schemas/{schemaId}` answer
+# `application/jwt` with `x-jku-url`; verify the JWT against that JWKS. See
+# docs/api.md §3.18. dist/uat/fixtures.json records the seeded schema UUIDs and
+# authority values for local reference (the file is git-ignored).
+#
 # UAT evidence checker: a capture command must start with `curl`, contain no
 # shell assignment or variable, and be a single physical line, for example:
 #   curl -sS -i -H 'Authorization: Bearer att_uat_writer_disposable_test_token_only' http://127.0.0.1:3000/api/v1/rulebooks/<literal-id>/draft | tee artifacts/<name>.txt
@@ -20,6 +51,15 @@
 # commands. The fixed writer bearer token can create a draft and open the
 # writer-owned pre-feature fixture's next version, so no session-cookie/CSRF
 # variable is needed for evidence requests.
+#
+# A response artifact must contain exactly one application response captured
+# exactly once. Write it with a single `curl -sS -i ... | tee artifacts/<name>.txt`
+# command. Never add `-w`/`--write-out` output, a timing line or another
+# command's output to that file, and never overwrite or recapture it: the gate
+# rejects an artifact whose writing command added non-application text or was
+# retried after failure. Capture status/timing separately with its own command,
+# for example:
+#   curl -sS -o /dev/null -w 'http=%{http_code} time_total=%{time_total}s\n' http://127.0.0.1:3000/api/v1/... > artifacts/<name>-timing.txt
 version: 1
 default_environment: local
 environments:

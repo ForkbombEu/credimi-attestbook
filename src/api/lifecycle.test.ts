@@ -286,9 +286,11 @@ describe('publication readiness API', () => {
       'content_valid',
       'standards_profile',
       'attestation_types',
+      'schema_meta_projection',
       'credential_types',
     ])
     expect(ready.data.checks.map((check) => check.status)).toEqual([
+      'pass',
       'pass',
       'pass',
       'pass',
