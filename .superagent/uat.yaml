@@ -73,6 +73,15 @@
 #   chromium --headless --no-sandbox --disable-gpu --screenshot=artifacts/draft.png http://127.0.0.1:3000/rulebooks/<literal-id>/edit
 # Keep a capture command free of `&&`, `;` and further reads, so the artifact's
 # only content is the one application response named by that command.
+#
+# After a capture command has written an artifact, never name that artifact
+# path in another shell command. A later `cat`, `sed`, `jq`, `grep` or test
+# command that mentions the file is read as the artifact's writer, and the gate
+# then rejects the run with "written by a command that failed or does not
+# capture it from the application" even though the original capture succeeded.
+# The capture command's own output already contains the response: inspect it
+# there, or read the file later from outside the runner with
+# `uat-test --artifact <run id> <path>`.
 version: 1
 default_environment: local
 environments:
