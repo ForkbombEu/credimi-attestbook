@@ -20,6 +20,7 @@ import type {
   Rulebook,
   RulebookVersion,
   SaveDraftRequest,
+  TrustListSuggestion,
 } from './types'
 
 const DRAFT: DraftRulebook = {
@@ -75,6 +76,26 @@ const DRAFT_AUTHORITIES: readonly DraftTrustAuthority[] = [
 const DRAFT_WITH_AUTHORITIES: DraftRulebook = {
   ...DRAFT,
   attestations: [{ ...DRAFT.attestations[0]!, trustedAuthorities: DRAFT_AUTHORITIES }],
+}
+
+const PUBLISHER_LOTE_SUGGESTION: TrustListSuggestion = {
+  label: 'UAT Fixture JSON LoTE',
+  url: 'https://publisher.example.org/lists/uat_fixture_json_lote/latest/lote.jades',
+  kind: 'etsi_ts119602_lote',
+  source: 'publisher',
+  testSource: true,
+  fixture: false,
+}
+
+const ATTESTBOOK_TIMESTAMP_LIST_SUGGESTION: TrustListSuggestion = {
+  label: 'UAT EAA Trust Rulebook — EAA',
+  url: 'https://uat.example.org/lists/eaa-trusted-list.xml',
+  kind: 'etsi_ts119612_tl',
+  source: 'published_rulebook',
+  testSource: false,
+  fixture: false,
+  rulebookId: 'rulebook-fixed',
+  rulebookName: 'UAT EAA Trust Rulebook',
 }
 
 const SCHEMA_TEXT = JSON.stringify({
@@ -176,6 +197,10 @@ function editor(overrides: Partial<EditorApi> = {}): EditorApi {
     validateDraft: vi.fn(async () => report()),
     registerSchemaDocument: vi.fn(async () => REGISTERED),
     getSchemaDocumentContent: vi.fn(async () => SCHEMA_TEXT),
+    listTrustListSuggestions: vi.fn(async () => ({
+      suggestions: [],
+      publisherStatus: 'not_configured' as const,
+    })),
     listVersions: vi.fn(async () => [version()]),
     getPublicationReadiness: vi.fn(async () => readiness()),
     createVersion: vi.fn(async (_rulebookId, label) => version({ version: label })),
@@ -515,6 +540,62 @@ describe('rulebook draft editor', () => {
 
     await waitFor(() => expect(api.createDraft).toHaveBeenCalled())
     expect(onNavigate).toHaveBeenCalledWith('/rulebooks/rulebook-2/edit')
+  })
+
+  test('applies a Publisher LoTE suggestion while creating a new rulebook', async () => {
+    const createDraft = vi.fn(async (_request: SaveDraftRequest) => CREATED)
+    const listTrustListSuggestions = vi.fn(async () => ({
+      suggestions: [PUBLISHER_LOTE_SUGGESTION],
+      publisherStatus: 'ok' as const,
+    }))
+    const api = editor({ createDraft, listTrustListSuggestions })
+    const user = userEvent.setup()
+    renderEditor(api)
+
+    await screen.findByRole('heading', { name: 'New rulebook draft' })
+    await user.type(screen.getByLabelText('Name'), 'Suggestion rulebook')
+    await addAttestationThroughForm(user, {
+      name: 'EAA',
+      formats: ['dc+sd-jwt'],
+    })
+    await user.click(screen.getByRole('button', { name: 'Add trust authority' }))
+    const form = trustAuthorityForm()
+    const listUrl = within(form).getByLabelText('List URL')
+    await user.type(listUrl, 'uat')
+
+    const option = await screen.findByRole('option', { name: /UAT Fixture JSON LoTE/ })
+    expect(option).toHaveTextContent('List of Trusted Entities (ETSI TS 119 602)')
+    expect(option).toHaveTextContent('Credimi Publisher · test catalog')
+    expect(listUrl).toHaveValue('uat')
+    await user.keyboard('{ArrowDown}{Enter}')
+    expect(listUrl).toHaveValue(PUBLISHER_LOTE_SUGGESTION.url)
+    expect(
+      within(form).getByRole('radio', {
+        name: 'List of Trusted Entities (ETSI TS 119 602)',
+      }),
+    ).toBeChecked()
+    await user.click(within(form).getByRole('button', { name: 'Save trust authority' }))
+
+    expect(within(authorityRows('EAA')[0]!).getByText(PUBLISHER_LOTE_SUGGESTION.url)).toBeVisible()
+    expect(
+      within(authorityRows('EAA')[0]!).getByText('List of Trusted Entities (ETSI TS 119 602)'),
+    ).toBeVisible()
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create draft' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Create draft' }))
+    await waitFor(() => expect(createDraft).toHaveBeenCalled())
+    const request = createDraft.mock.calls[0]?.[0] as {
+      readonly attestations: readonly {
+        readonly trustedAuthorities: readonly DraftTrustAuthority[]
+      }[]
+    }
+    expect(request.attestations[0]?.trustedAuthorities).toEqual([
+      {
+        frameworkType: 'etsi_tl',
+        value: PUBLISHER_LOTE_SUGGESTION.url,
+        isLOTE: true,
+      },
+    ])
   })
 
   test('shows a published rulebook as read-only', async () => {
@@ -1388,6 +1469,59 @@ describe('rulebook draft editor', () => {
     expect('isLOTE' in (request.attestations[0]?.trustedAuthorities[0] ?? {})).toBe(false)
   })
 
+  test('keeps and saves a manually typed List URL when suggestion search fails', async () => {
+    const replaceDraft = vi.fn(async (_rulebookId: string, _request: SaveDraftRequest) => DRAFT)
+    const api = editor({
+      replaceDraft,
+      listTrustListSuggestions: vi.fn(async () => {
+        throw new Error('network down')
+      }),
+    })
+    const user = userEvent.setup()
+    renderEditor(api, { rulebookId: DRAFT.id })
+
+    await screen.findByRole('heading', { name: 'Attestation types' })
+    await user.click(
+      within(attestationCard('Person Identification Data')).getByRole('button', {
+        name: 'Add trust authority',
+      }),
+    )
+    const form = trustAuthorityForm()
+    const manualUrl = 'https://unlisted.example.org/lists/payment.xml'
+    const listUrl = within(form).getByLabelText('List URL')
+    await user.type(listUrl, manualUrl)
+    expect(
+      await within(form).findByText('Suggestions are unavailable. Your typed URL is kept.'),
+    ).toBeVisible()
+
+    // Dismissing the failed drop-down changes nothing; the author chooses the
+    // explicit list kind and saves the typed URL.
+    await user.keyboard('{Escape}')
+    expect(listUrl).toHaveValue(manualUrl)
+    await user.click(
+      within(form).getByRole('radio', {
+        name: 'List of Trusted Entities (ETSI TS 119 602)',
+      }),
+    )
+    await user.click(within(form).getByRole('button', { name: 'Save trust authority' }))
+
+    const row = authorityRows('Person Identification Data')[0]!
+    expect(within(row).getByText(manualUrl)).toBeVisible()
+    expect(within(row).getByText('List of Trusted Entities (ETSI TS 119 602)')).toBeVisible()
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Save draft' }))
+    await waitFor(() => expect(replaceDraft).toHaveBeenCalled())
+    const request = replaceDraft.mock.calls[0]?.[1] as {
+      readonly attestations: readonly {
+        readonly trustedAuthorities: readonly DraftTrustAuthority[]
+      }[]
+    }
+    expect(request.attestations[0]?.trustedAuthorities).toEqual([
+      { frameworkType: 'etsi_tl', value: manualUrl, isLOTE: true },
+    ])
+  })
+
   test('surfaces a server finding by row and associates it with the controls', async () => {
     const api = editor({
       getDraft: vi.fn(async () => DRAFT_WITH_AUTHORITIES),
@@ -1881,6 +2015,64 @@ describe('rulebook draft editor', () => {
       })
     })
 
+    test('selects an AttestBook suggestion in an inherited authority of a new version', async () => {
+      const replaceDraft = vi.fn(
+        async (_rulebookId: string, _request: SaveDraftRequest) => DRAFT_WITH_AUTHORITIES,
+      )
+      const listTrustListSuggestions = vi.fn(async () => ({
+        suggestions: [ATTESTBOOK_TIMESTAMP_LIST_SUGGESTION],
+        publisherStatus: 'ok' as const,
+      }))
+      const api = publishedApi({
+        getDraft: vi.fn(async () => ({
+          ...DRAFT_WITH_AUTHORITIES,
+          publicationStatus: 'published' as const,
+        })),
+        replaceDraft,
+        listTrustListSuggestions,
+      })
+      const user = userEvent.setup()
+      renderEditor(api, { rulebookId: DRAFT.id })
+
+      await screen.findByRole('heading', { name: 'Create a new version of PID Rulebook' })
+      const panel = screen.getByRole('region', { name: 'Create a new version' })
+      await user.type(within(panel).getByLabelText('New version label'), '1.1.0')
+      await user.click(within(panel).getByRole('button', { name: 'Create new version' }))
+      await screen.findByRole('heading', { name: 'Edit PID Rulebook draft' })
+
+      await user.click(
+        screen.getByRole('button', {
+          name: 'Edit trust authority 1 for Person Identification Data',
+        }),
+      )
+      const form = trustAuthorityForm()
+      const listUrl = within(form).getByLabelText('List URL')
+      await user.clear(listUrl)
+      await user.type(listUrl, 'https://uat.example.org/lists/eaa')
+      await screen.findByRole('option', { name: /UAT EAA Trust Rulebook/ })
+      await user.keyboard('{ArrowDown}{Enter}')
+
+      expect(listUrl).toHaveValue(ATTESTBOOK_TIMESTAMP_LIST_SUGGESTION.url)
+      expect(
+        within(form).getByRole('radio', { name: 'Trusted List (ETSI TS 119 612)' }),
+      ).toBeChecked()
+      await user.click(within(form).getByRole('button', { name: 'Save trust authority' }))
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled())
+      await user.click(screen.getByRole('button', { name: 'Save draft' }))
+      await waitFor(() => expect(replaceDraft).toHaveBeenCalled())
+      const request = replaceDraft.mock.calls[0]?.[1] as {
+        readonly attestations: readonly {
+          readonly trustedAuthorities: readonly DraftTrustAuthority[]
+        }[]
+      }
+      expect(request.attestations[0]?.trustedAuthorities[0]).toEqual({
+        frameworkType: 'etsi_tl',
+        value: ATTESTBOOK_TIMESTAMP_LIST_SUGGESTION.url,
+        isLOTE: false,
+      })
+    })
+
     test('requires a version label before calling the API', async () => {
       const api = publishedApi()
       const user = userEvent.setup()
@@ -2020,6 +2212,31 @@ describe('rulebook draft editor', () => {
     await screen.findByRole('heading', { name: 'Edit PID Rulebook draft' })
     await waitFor(() => expect(api.validateDraft).toHaveBeenCalled())
     await screen.findByText('No validation findings.')
+    await expectNoA11yViolations(container)
+  })
+
+  test('has no detectable accessibility violations with the List URL suggestions open', async () => {
+    const api = editor({
+      getDraft: vi.fn(async () => DRAFT_WITH_AUTHORITIES),
+      listTrustListSuggestions: vi.fn(async () => ({
+        suggestions: [PUBLISHER_LOTE_SUGGESTION, ATTESTBOOK_TIMESTAMP_LIST_SUGGESTION],
+        publisherStatus: 'ok' as const,
+      })),
+    })
+    const { container } = renderEditor(api, { rulebookId: DRAFT.id })
+    const user = userEvent.setup()
+
+    await screen.findByRole('heading', { name: 'Edit PID Rulebook draft' })
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Edit trust authority 1 for Person Identification Data',
+      }),
+    )
+    const form = trustAuthorityForm()
+    const listUrl = within(form).getByLabelText('List URL')
+    await user.clear(listUrl)
+    await user.type(listUrl, 'uat')
+    await screen.findByRole('option', { name: /UAT EAA Trust Rulebook/ })
     await expectNoA11yViolations(container)
   })
 })

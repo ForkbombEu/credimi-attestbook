@@ -24,6 +24,7 @@ import type {
   RulebookVersion,
   SaveDraftRequest,
   SchemaReference,
+  TrustListSuggestionSearchResult,
   ValidateCredentialRequest,
   VersionDiff,
   VersionSchemaReferences,
@@ -43,6 +44,12 @@ export const CAPTURES_PATH = '/api/v1/captures'
 
 /** Hard cap of the capture explorer API page size (`limit` maximum). */
 export const CAPTURE_PAGE_LIMIT = 100
+
+/**
+ * Same-origin editor path that suggests Trusted List and LoTE URLs (#165).
+ * The input is only ever sent here; the editor never searches a remote origin.
+ */
+export const TRUST_LIST_SUGGESTIONS_PATH = '/api/v1/editor/trust-list-suggestions'
 
 export interface CatalogApi {
   listProviders(signal?: AbortSignal): Promise<readonly Provider[]>
@@ -106,6 +113,14 @@ export interface EditorApi {
    * same-origin content route, so the editor can load it for editing.
    */
   getSchemaDocumentContent(documentId: string, signal?: AbortSignal): Promise<string>
+  /**
+   * Reads bounded Trusted List and LoTE suggestions from the same-origin editor
+   * endpoint (#165). It sends only the typed query, never a tenant or token.
+   */
+  listTrustListSuggestions(
+    query: string,
+    signal?: AbortSignal,
+  ): Promise<TrustListSuggestionSearchResult>
   /** Draft lifecycle reads used by the editor's publication panel (#41). */
   listVersions(rulebookId: string, signal?: AbortSignal): Promise<readonly RulebookVersion[]>
   getPublicationReadiness(
@@ -319,18 +334,20 @@ export function createHttpValidationApi(
 export function createHttpEditorApi(
   fetchImpl: FetchLike = (input, init) => fetch(input, init),
 ): EditorApi {
-  async function readData<T>(response: Response, label: string): Promise<T> {
+  async function readBody(response: Response, label: string): Promise<unknown> {
     if (!response.ok) {
       const failure = await readError(response, label)
       throw new CatalogApiError(failure.message, response.status, failure.code)
     }
-    let body: unknown
     try {
-      body = await response.json()
+      return await response.json()
     } catch {
       throw new CatalogApiError(`The ${label} returned an unexpected response.`, 0)
     }
-    return singleData<T>(body, label)
+  }
+
+  async function readData<T>(response: Response, label: string): Promise<T> {
+    return singleData<T>(await readBody(response, label), label)
   }
 
   async function writeJson<T>(
@@ -439,6 +456,34 @@ export function createHttpEditorApi(
         throw new CatalogApiError(failure.message, response.status, failure.code)
       }
       return response.text()
+    },
+    async listTrustListSuggestions(query, signal) {
+      const search = new URLSearchParams({ q: query })
+      const response = await fetchImpl(`${TRUST_LIST_SUGGESTIONS_PATH}?${search.toString()}`, {
+        headers: { accept: 'application/json' },
+        credentials: 'same-origin',
+        ...(signal === undefined ? {} : { signal }),
+      })
+      const body = await readBody(response, 'trust list suggestions')
+      if (
+        typeof body !== 'object' ||
+        body === null ||
+        !Array.isArray((body as { readonly data?: unknown }).data)
+      ) {
+        throw new CatalogApiError('The trust list suggestions returned an unexpected response.', 0)
+      }
+      const result = body as {
+        readonly data: TrustListSuggestionSearchResult['suggestions']
+        readonly publisher?: { readonly status?: unknown }
+      }
+      const status = result.publisher?.status
+      return {
+        suggestions: result.data,
+        publisherStatus:
+          status === 'ok' || status === 'unavailable' || status === 'not_configured'
+            ? status
+            : 'unavailable',
+      }
     },
     async listVersions(rulebookId, signal) {
       const response = await fetchImpl(

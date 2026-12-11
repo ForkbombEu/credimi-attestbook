@@ -50,6 +50,11 @@ async function createDraftViaApi(
     readonly attestationLoS: string
     readonly bindingType: string
     readonly supportedFormats: readonly string[]
+    readonly trustedAuthorities?: readonly {
+      readonly frameworkType: 'etsi_tl' | 'aki' | 'openid_federation'
+      readonly value: string
+      readonly isLOTE?: boolean
+    }[]
     readonly schemaReferences?: readonly {
       readonly formatIdentifier: string
       readonly uri: string
@@ -63,6 +68,40 @@ async function createDraftViaApi(
   })
   expect(response.status()).toBe(201)
   return ((await response.json()) as { data: { id: string } }).data.id
+}
+
+/** Creates a published rulebook owned by the e2e administrator's provider. */
+async function createPublishedWithAuthority(
+  page: Page,
+  name: string,
+  trustedListUrl: string,
+): Promise<string> {
+  const rulebookId = await createDraftViaApi(page, name, [
+    {
+      name: 'PID',
+      attestationLoS: 'iso_18045_high',
+      bindingType: 'key',
+      supportedFormats: ['dc+sd-jwt'],
+      trustedAuthorities: [{ frameworkType: 'etsi_tl', value: trustedListUrl, isLOTE: false }],
+      schemaReferences: [
+        {
+          formatIdentifier: 'dc+sd-jwt',
+          uri: 'https://issuer.example.org/schemas/pid',
+        },
+      ],
+    },
+  ])
+  const version = await page.request.post(`/api/v1/rulebooks/${rulebookId}/versions`, {
+    headers: { authorization: `Bearer ${providerToken()}` },
+    data: { version: '1.0' },
+  })
+  expect(version.status()).toBe(201)
+  const publish = await page.request.post(`/api/v1/rulebooks/${rulebookId}/versions/1.0/publish`, {
+    headers: { authorization: `Bearer ${providerToken()}` },
+    data: {},
+  })
+  expect(publish.status()).toBe(200)
+  return rulebookId
 }
 
 const HOSTED_SCHEMA_PASTE = JSON.stringify(
@@ -86,6 +125,48 @@ const HOSTED_SCHEMA_FILE = JSON.stringify({
   properties: { age_over_18: { type: 'boolean' } },
 })
 
+const PUBLISHER_LOTE_URL =
+  'https://publisher.example.org/lists/uat_fixture_json_lote/latest/lote.jades'
+const ATTESTBOOK_TL_URL = 'https://uat.example.org/lists/eaa-trusted-list.xml'
+
+/**
+ * Deterministic suggestion fixture for the browser tests. The endpoint itself
+ * is covered by the real server's API tests and the UAT Publisher fixture;
+ * here the browser only needs stable, local results so the combobox
+ * interaction is reproducible without a Publisher service.
+ */
+function installSuggestionFixture(page: Page) {
+  return page.route('**/api/v1/editor/trust-list-suggestions*', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        data: [
+          {
+            label: 'UAT Fixture JSON LoTE',
+            url: PUBLISHER_LOTE_URL,
+            kind: 'etsi_ts119602_lote',
+            source: 'publisher',
+            testSource: true,
+            fixture: false,
+          },
+          {
+            label: 'UAT EAA Trust Rulebook — EAA',
+            url: ATTESTBOOK_TL_URL,
+            kind: 'etsi_ts119612_tl',
+            source: 'published_rulebook',
+            testSource: false,
+            fixture: false,
+            rulebookId: 'rulebook-fixed',
+            rulebookName: 'UAT EAA Trust Rulebook',
+          },
+        ],
+        publisher: { status: 'ok' },
+      }),
+    }),
+  )
+}
+
 type DraftReference = {
   readonly formatIdentifier: string
   readonly uri: string
@@ -97,6 +178,11 @@ type SavedAttestation = {
   readonly attestationLoS: string
   readonly bindingType: string
   readonly supportedFormats: readonly string[]
+  readonly trustedAuthorities?: readonly {
+    readonly frameworkType: string
+    readonly value: string
+    readonly isLOTE?: boolean
+  }[]
   readonly schemaReferences: readonly DraftReference[]
 }
 
@@ -693,5 +779,127 @@ test.describe('rulebook draft editor against the real API', () => {
     }
     expect(registered.properties?.vct?.const).toBe('urn:eudi:pid:1')
     expect(registered.required).toContain('vct')
+  })
+})
+
+test.describe('Trusted List and LoTE URL autocomplete', () => {
+  test('applies a Publisher LoTE suggestion while creating a draft and keeps it after reload', async ({
+    page,
+  }) => {
+    await signInAsAdmin(page)
+    await installSuggestionFixture(page)
+    const rulebookId = await createDraftViaApi(page, `Autocomplete draft ${Date.now()}`, [
+      {
+        name: 'EAA',
+        attestationLoS: 'iso_18045_high',
+        bindingType: 'key',
+        supportedFormats: ['dc+sd-jwt'],
+      },
+    ])
+    await page.goto(`/rulebooks/${rulebookId}/edit`)
+    await expect(page.getByRole('heading', { name: /^Edit .* draft$/ })).toBeVisible()
+
+    const card = page.locator('article.attestation-card').filter({ hasText: 'EAA' })
+    await card.getByRole('button', { name: 'Add trust authority' }).click()
+    const form = page.locator('.trust-authority-form')
+    const listUrl = form.getByLabel('List URL')
+    await listUrl.fill('uat')
+
+    const option = page.getByRole('option', { name: /UAT Fixture JSON LoTE/ })
+    await expect(option).toBeVisible()
+    await expect(option).toContainText('List of Trusted Entities (ETSI TS 119 602)')
+    await expect(option).toContainText('Credimi Publisher · test catalog')
+    await listUrl.press('ArrowDown')
+    await listUrl.press('Enter')
+
+    await expect(listUrl).toHaveValue(PUBLISHER_LOTE_URL)
+    await expect(
+      form.getByRole('radio', { name: 'List of Trusted Entities (ETSI TS 119 602)' }),
+    ).toBeChecked()
+    await form.getByRole('button', { name: 'Save trust authority' }).click()
+    await expect(card.getByText(PUBLISHER_LOTE_URL)).toBeVisible()
+    await expect(card.getByText('List of Trusted Entities (ETSI TS 119 602)')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Save draft' }).click()
+    await expect(page.getByText(/Draft saved at/)).toBeVisible()
+    await page.reload()
+    await expect(page.getByText(PUBLISHER_LOTE_URL)).toBeVisible()
+    await expect(page.getByText('List of Trusted Entities (ETSI TS 119 602)')).toBeVisible()
+    expect((await savedDraft(page, rulebookId)).attestations[0]?.trustedAuthorities).toEqual([
+      { frameworkType: 'etsi_tl', value: PUBLISHER_LOTE_URL, isLOTE: true },
+    ])
+  })
+
+  test('selects an AttestBook suggestion in a new version without changing the published snapshot', async ({
+    page,
+  }) => {
+    const originalUrl = 'https://lists.example.org/original-tl'
+    const rulebookId = await createPublishedWithAuthority(
+      page,
+      `Autocomplete version rulebook ${Date.now()}`,
+      originalUrl,
+    )
+
+    await signInAsAdmin(page)
+    await installSuggestionFixture(page)
+    await page.goto(`/rulebooks/${rulebookId}`)
+    await page.getByRole('link', { name: 'Create new version' }).click()
+    const panel = page.getByRole('region', { name: 'Create a new version', exact: true })
+    await panel.getByLabel('New version label').fill('1.1.0')
+    await panel.getByRole('button', { name: 'Create new version' }).click()
+    await expect(page.getByRole('heading', { name: /^Edit .* draft$/ })).toBeVisible()
+    await expect(page.getByText(/Draft version 1\.1\.0 created/)).toBeVisible()
+
+    await page.getByRole('button', { name: 'Add trust authority' }).click()
+    const form = page.locator('.trust-authority-form')
+    const listUrl = form.getByLabel('List URL')
+    await listUrl.fill('eaa')
+    const option = page.getByRole('option', { name: /UAT EAA Trust Rulebook/ })
+    await expect(option).toBeVisible()
+    await expect(option).toContainText('Trusted List (ETSI TS 119 612)')
+    await expect(option).toContainText('AttestBook · published rulebook')
+    // The fixture returns the Publisher option first, so the second option is
+    // the AttestBook reference this test selects with the keyboard.
+    await listUrl.press('ArrowDown')
+    await listUrl.press('ArrowDown')
+    await expect(page.getByRole('option', { name: /UAT EAA Trust Rulebook/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    await listUrl.press('Enter')
+
+    await expect(listUrl).toHaveValue(ATTESTBOOK_TL_URL)
+    await expect(form.getByRole('radio', { name: 'Trusted List (ETSI TS 119 612)' })).toBeChecked()
+    await form.getByRole('button', { name: 'Save trust authority' }).click()
+    await page.getByRole('button', { name: 'Save draft' }).click()
+    await expect(page.getByText(/Draft saved at/)).toBeVisible()
+
+    const saved = await savedDraft(page, rulebookId)
+    expect(saved.attestations[0]?.trustedAuthorities).toEqual(
+      expect.arrayContaining([
+        { frameworkType: 'etsi_tl', value: originalUrl, isLOTE: false },
+        { frameworkType: 'etsi_tl', value: ATTESTBOOK_TL_URL, isLOTE: false },
+      ]),
+    )
+
+    await page.reload()
+    await expect(page.getByText(originalUrl)).toBeVisible()
+    await expect(page.getByText(ATTESTBOOK_TL_URL)).toBeVisible()
+
+    // The earlier published version keeps only its original declaration.
+    const frozen = await page.request.get(`/api/v1/rulebooks/${rulebookId}/versions/1.0/content`)
+    expect(frozen.ok()).toBe(true)
+    const snapshot = (await frozen.json()) as {
+      readonly attestations: readonly {
+        readonly trustedAuthorities?: readonly {
+          readonly frameworkType: string
+          readonly value: string
+          readonly isLOTE?: boolean
+        }[]
+      }[]
+    }
+    expect(snapshot.attestations[0]?.trustedAuthorities).toEqual([
+      { frameworkType: 'etsi_tl', value: originalUrl, isLOTE: false },
+    ])
   })
 })

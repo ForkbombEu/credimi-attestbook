@@ -4,11 +4,13 @@
 // API stores. A declaration names how the attestation type identifies its
 // trusted issuers; it is product-authored reference data, so the editor never
 // fetches a value and never presents it as issuer validation or an approved
-// list. The list URL field is the integration point for the separate
-// autocomplete slice.
+// list. The List URL field offers the separate autocomplete slice (#167) for
+// the "Trusted List or LoTE" model only; the two other models keep their plain
+// typed entry control.
 
 import { useId, useState } from 'react'
 
+import type { EditorApi } from '../api'
 import {
   addTrustAuthority,
   EMPTY_TRUST_AUTHORITY,
@@ -17,6 +19,7 @@ import {
   TRUST_AUTHORITY_FRAMEWORK_TYPES,
   trustAuthorityDraft,
   trustAuthorityFindings,
+  trustAuthorityListKindForSuggestion,
   trustAuthorityModelLabel,
   trustAuthorityRows,
   trustAuthorityTypeLabel,
@@ -24,8 +27,14 @@ import {
   validateTrustAuthorityDraft,
   type TrustAuthorityDraft,
 } from '../trust-authority'
-import type { DraftAttestation, DraftDiagnostic, DraftTrustAuthority } from '../types'
+import type {
+  DraftAttestation,
+  DraftDiagnostic,
+  DraftTrustAuthority,
+  TrustListSuggestion,
+} from '../types'
 import { Alert } from './Alert'
+import { TrustListSuggestionCombobox } from './TrustListSuggestionCombobox'
 
 interface TrustAuthorityControlsProps {
   readonly attestation: DraftAttestation
@@ -34,6 +43,8 @@ interface TrustAuthorityControlsProps {
   readonly disabled: boolean
   /** Live validation findings; server errors are surfaced by row. */
   readonly diagnostics: readonly DraftDiagnostic[]
+  /** Editor client used only for the same-origin suggestion read (#167). */
+  readonly api: EditorApi
   readonly onDocumentChange: (text: string) => void
 }
 
@@ -44,6 +55,7 @@ interface TrustAuthorityFormProps {
   /** Server findings for the declaration being edited, if any. */
   readonly serverFindings: readonly DraftDiagnostic[]
   readonly disabled: boolean
+  readonly api: EditorApi
   readonly onSave: (authority: DraftTrustAuthority) => void
   readonly onCancel: () => void
 }
@@ -73,6 +85,7 @@ function TrustAuthorityForm({
   others,
   serverFindings,
   disabled,
+  api,
   onSave,
   onCancel,
 }: TrustAuthorityFormProps) {
@@ -93,6 +106,30 @@ function TrustAuthorityForm({
       : serverFindings.length === 0
         ? `${hintId} ${errorId}`
         : `${hintId} ${errorId} ${serverFindingId}`
+
+  const clearValueError = () => {
+    setErrors((current) => {
+      const next = { ...current }
+      delete next.value
+      return next
+    })
+  }
+
+  /** Typing only edits the value: it never chooses or changes the list kind. */
+  const handleValueChange = (value: string) => {
+    setDraft((current) => ({ ...current, value }))
+    clearValueError()
+  }
+
+  /** Only an explicit option choice writes the URL and its list kind. */
+  const handleSuggestionSelect = (suggestion: TrustListSuggestion) => {
+    setDraft((current) => ({
+      ...current,
+      value: suggestion.url,
+      listKind: trustAuthorityListKindForSuggestion(suggestion.kind),
+    }))
+    clearValueError()
+  }
 
   const handleSubmit = () => {
     const validation = validateTrustAuthorityDraft(draft, others)
@@ -148,33 +185,34 @@ function TrustAuthorityForm({
 
         <div className="field">
           <label htmlFor={`${prefix}-value`}>{valueLabel}</label>
-          <input
-            id={`${prefix}-value`}
-            // The List URL field is the integration point for the separate
-            // autocomplete work; keep it a free-text input with this name.
-            name={
-              draft.frameworkType === 'etsi_tl'
-                ? 'trust-authority-list-url'
-                : 'trust-authority-value'
-            }
-            value={draft.value}
-            onChange={(event) => {
-              const value = event.target.value
-              setDraft((current) => ({ ...current, value }))
-              setErrors((current) => {
-                const next = { ...current }
-                delete next.value
-                return next
-              })
-            }}
-            placeholder={valuePlaceholder(draft.frameworkType)}
-            autoComplete="off"
-            spellCheck={false}
-            required
-            disabled={disabled}
-            aria-invalid={errors.value !== undefined}
-            aria-describedby={describedBy}
-          />
+          {draft.frameworkType === 'etsi_tl' ? (
+            <TrustListSuggestionCombobox
+              id={`${prefix}-value`}
+              value={draft.value}
+              disabled={disabled}
+              required
+              placeholder={valuePlaceholder(draft.frameworkType)}
+              describedBy={describedBy}
+              invalid={errors.value !== undefined}
+              api={api}
+              onChange={handleValueChange}
+              onSelect={handleSuggestionSelect}
+            />
+          ) : (
+            <input
+              id={`${prefix}-value`}
+              name="trust-authority-value"
+              value={draft.value}
+              onChange={(event) => handleValueChange(event.target.value)}
+              placeholder={valuePlaceholder(draft.frameworkType)}
+              autoComplete="off"
+              spellCheck={false}
+              required
+              disabled={disabled}
+              aria-invalid={errors.value !== undefined}
+              aria-describedby={describedBy}
+            />
+          )}
           <p className="field-hint" id={hintId}>
             {valueHint(draft.frameworkType)}
           </p>
@@ -248,6 +286,7 @@ export function TrustAuthorityControls({
   documentText,
   disabled,
   diagnostics,
+  api,
   onDocumentChange,
 }: TrustAuthorityControlsProps) {
   const fieldId = useId()
@@ -399,6 +438,7 @@ export function TrustAuthorityControls({
                     others={otherDrafts(row.index)}
                     serverFindings={rowFindings}
                     disabled={disabled}
+                    api={api}
                     onSave={(authority) => handleReplace(row.index, authority)}
                     onCancel={() => setEditing(null)}
                   />
@@ -416,6 +456,7 @@ export function TrustAuthorityControls({
           others={otherDrafts(null)}
           serverFindings={[]}
           disabled={disabled}
+          api={api}
           onSave={handleAdd}
           onCancel={() => setAdding(false)}
         />

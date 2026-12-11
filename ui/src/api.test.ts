@@ -265,6 +265,50 @@ describe('createHttpEditorApi', () => {
     )
   })
 
+  test('searches Trusted List and LoTE suggestions only on the same-origin editor path', async () => {
+    const fetchImpl = vi.fn<FetchLike>(() =>
+      Promise.resolve(
+        jsonResponse({
+          data: [
+            {
+              label: 'UAT Fixture JSON LoTE',
+              url: 'https://publisher.example.org/lists/uat_fixture_json_lote/latest/lote.jades',
+              kind: 'etsi_ts119602_lote',
+              source: 'publisher',
+              testSource: true,
+              fixture: false,
+            },
+          ],
+          publisher: { status: 'ok' },
+        }),
+      ),
+    )
+    const api = createHttpEditorApi(fetchImpl)
+
+    expect(await api.listTrustListSuggestions('uat lote')).toEqual({
+      suggestions: [
+        {
+          label: 'UAT Fixture JSON LoTE',
+          url: 'https://publisher.example.org/lists/uat_fixture_json_lote/latest/lote.jades',
+          kind: 'etsi_ts119602_lote',
+          source: 'publisher',
+          testSource: true,
+          fixture: false,
+        },
+      ],
+      publisherStatus: 'ok',
+    })
+
+    const [path, init] = fetchImpl.mock.calls[0] ?? []
+    expect(path).toBe('/api/v1/editor/trust-list-suggestions?q=uat+lote')
+    expect(path?.startsWith('/')).toBe(true)
+    expect(init).toMatchObject({
+      headers: { accept: 'application/json' },
+      credentials: 'same-origin',
+    })
+    expect((init?.headers as Record<string, string>).authorization).toBeUndefined()
+  })
+
   test('replaces a draft with the session cookie and CSRF token', async () => {
     const fetchImpl = vi.fn<FetchLike>(() => Promise.resolve(jsonResponse({ data: draft })))
     const api = createHttpEditorApi(fetchImpl)
